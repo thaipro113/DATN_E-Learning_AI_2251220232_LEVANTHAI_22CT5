@@ -308,6 +308,8 @@ export default function AISpeakingPracticeView({
   // Trạng thái Chuyên gia Gemini AI Đánh giá & Hướng dẫn âm điệu
   const [geminiIntonation, setGeminiIntonation] = useState(null);
   const [isLoadingGemini, setIsLoadingGemini] = useState(false);
+  const [geminiError, setGeminiError] = useState('');
+  const geminiReqIdRef = useRef(0);
 
   // Web Audio API refs
   const audioContextRef = useRef(null);
@@ -383,22 +385,34 @@ export default function AISpeakingPracticeView({
     }
   };
 
-  // Gọi Gemini AI đánh giá và hướng dẫn âm điệu
-  const fetchGeminiIntonation = async (sentence, spoken, score, words) => {
+  // Gọi Gemini AI đánh giá và hướng dẫn âm điệu (luôn hoạt động cả trước và sau khi đọc)
+  const fetchGeminiIntonation = async (sentence, spoken = '', score = 100, words = []) => {
+    if (!sentence || !sentence.trim()) return;
+    const reqId = ++geminiReqIdRef.current;
     setIsLoadingGemini(true);
+    setGeminiError('');
     try {
       const res = await aiAPI.analyzeSpeechIntonation({
         target_sentence: sentence,
-        spoken_text: spoken,
+        spoken_text: spoken || '',
         score: score,
-        words_analysis: words,
+        words_analysis: words || [],
       });
+      if (reqId !== geminiReqIdRef.current) return;
       const data = res?.data?.data || res?.data || null;
-      setGeminiIntonation(data);
+      if (data) {
+        setGeminiIntonation(data);
+      } else {
+        setGeminiError('Không nhận được dữ liệu phân tích từ máy chủ AI.');
+      }
     } catch (err) {
+      if (reqId !== geminiReqIdRef.current) return;
       console.warn('Gemini intonation error:', err);
+      setGeminiError(err?.response?.data?.message || 'Không thể kết nối đến máy chủ Gemini AI. Vui lòng kiểm tra backend và bấm "Phân tích lại".');
     } finally {
-      setIsLoadingGemini(false);
+      if (reqId === geminiReqIdRef.current) {
+        setIsLoadingGemini(false);
+      }
     }
   };
 
@@ -472,8 +486,21 @@ export default function AISpeakingPracticeView({
     setLiveIntonationWords(finalWords);
     setSessionCompletedCount((prev) => prev + 1);
     setScoresHistory((prev) => [...prev, result.score]);
-    // Tự động gọi Gemini AI phân tích âm điệu chuyên sâu
-    fetchGeminiIntonation(currentSentence.sentence, cleanSpoken, result.score, result.wordResults);
+
+    // Chỉ gọi Gemini AI phân tích khi người dùng đã đọc xong và có lỗi sai / gần đúng / thiếu từ / thừa từ
+    const hasErrors =
+      result.score < 100 ||
+      result.missingCount > 0 ||
+      result.wordResults.some((w) => w.status !== 'correct') ||
+      (Array.isArray(result.spokenWordsAnalysis) && result.spokenWordsAnalysis.some((sw) => !sw.isMatched));
+
+    if (hasErrors) {
+      fetchGeminiIntonation(currentSentence.sentence, cleanSpoken, result.score, result.wordResults);
+    } else {
+      setGeminiIntonation(null);
+      setGeminiError('');
+      setIsLoadingGemini(false);
+    }
   };
 
   // Khởi tạo Speech Recognition
@@ -566,10 +593,13 @@ export default function AISpeakingPracticeView({
     };
   }, [currentIndex, activeTopic, sentences]);
 
-  // Reset kết quả khi chuyển câu hoặc đổi topic
+  // Reset kết quả khi chuyển câu hoặc đổi topic (không gọi Gemini trước khi đọc)
   useEffect(() => {
+    geminiReqIdRef.current++;
     setEvaluationResult(null);
     setGeminiIntonation(null);
+    setGeminiError('');
+    setIsLoadingGemini(false);
     setRecognizedText('');
     setSpeechError('');
     setLiveIntonationWords([]);
@@ -653,8 +683,11 @@ export default function AISpeakingPracticeView({
         handleEvaluate(finalText);
       }
     } else {
+      geminiReqIdRef.current++;
       setEvaluationResult(null);
       setGeminiIntonation(null);
+      setGeminiError('');
+      setIsLoadingGemini(false);
       setSpeechError('');
       setRecognizedText('');
       latestTranscriptRef.current = '';
@@ -1485,60 +1518,10 @@ export default function AISpeakingPracticeView({
               </div>
             </div>
 
-            {/* Word-by-word Breakdown of Target Sentence */}
-            <div style={{ marginBottom: '14px' }}>
-              <div style={{ fontSize: '0.78rem', fontWeight: '800', color: '#64748b', textTransform: 'uppercase', marginBottom: '8px' }}>
-                Đối chiếu từng từ trong câu mẫu:
-              </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                {evaluationResult.wordResults.map((item, idx) => {
-                  let bg = '#dcfce7';
-                  let color = '#15803d';
-                  let borderColor = '#86efac';
-                  let label = 'Đúng';
-
-                  if (item.status === 'close') {
-                    bg = '#fef3c7';
-                    color = '#b45309';
-                    borderColor = '#fcd34d';
-                    label = 'Gần đúng';
-                  } else if (item.status === 'missing' || item.status === 'incorrect') {
-                    bg = '#fee2e2';
-                    color = '#b91c1c';
-                    borderColor = '#fca5a5';
-                    label = 'Chưa đọc / Thiếu';
-                  }
-
-                  return (
-                    <span
-                      key={idx}
-                      style={{
-                        padding: '5px 10px',
-                        borderRadius: '6px',
-                        background: bg,
-                        color: color,
-                        border: `1px solid ${borderColor}`,
-                        fontSize: '0.88rem',
-                        fontWeight: '700',
-                        display: 'inline-flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        gap: '2px',
-                      }}
-                      title={`Trạng thái: ${label}`}
-                    >
-                      <span>{item.word}</span>
-                      <span style={{ fontSize: '0.62rem', fontWeight: '600', opacity: 0.85 }}>{label}</span>
-                    </span>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Hiển thị riêng các từ học viên đã đọc để làm rõ nếu học viên đọc từ ngoài câu mẫu */}
+            {/* Hiển thị gọn các từ học viên đã đọc (nhất là khi có từ đọc thừa không có trong câu mẫu) */}
             {evaluationResult.spokenWordsAnalysis && evaluationResult.spokenWordsAnalysis.length > 0 && (
-              <div style={{ marginBottom: '12px', background: '#ffffff', padding: '10px 14px', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: '800', color: '#475569', textTransform: 'uppercase', marginRight: '8px' }}>
+              <div style={{ background: '#ffffff', padding: '10px 14px', borderRadius: '10px', border: '1px solid #e2e8f0', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }}>
+                <span style={{ fontSize: '0.76rem', fontWeight: '800', color: '#475569', textTransform: 'uppercase' }}>
                   Giọng bạn đã đọc:
                 </span>
                 <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '6px' }}>
@@ -1559,26 +1542,16 @@ export default function AISpeakingPracticeView({
                     </span>
                   ))}
                 </span>
+                <span style={{ marginLeft: 'auto', fontSize: '0.74rem', color: '#64748b', fontStyle: 'italic' }}>
+                  Chi tiết từng từ & IPA đã được tô màu trực tiếp ở khung câu mẫu phía trên ↑
+                </span>
               </div>
             )}
-
-            {/* Color Legend */}
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', fontSize: '0.74rem', color: '#64748b', borderTop: '1px solid #e2e8f0', paddingTop: '10px' }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: '#22c55e' }}></span> Phát âm đúng
-              </span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: '#f59e0b' }}></span> Gần chuẩn / nhẹ âm
-              </span>
-              <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: '#ef4444' }}></span> Sai hoặc bỏ sót
-              </span>
-            </div>
           </div>
         )}
 
-        {/* 6. Trợ Lý Gemini AI - Đánh Giá & Hướng Dẫn Âm Điệu Chuyên Sâu */}
-        {evaluationResult && (
+        {/* 6. Trợ Lý Gemini AI - Chỉ phân tích sau khi học viên đọc xong và phát hiện có lỗi sai / thiếu từ */}
+        {evaluationResult && (isLoadingGemini || geminiIntonation || geminiError) && (
           <div
             style={{
               marginTop: '18px',
@@ -1591,209 +1564,233 @@ export default function AISpeakingPracticeView({
               animation: 'fadeIn 0.3s ease-in-out',
             }}
           >
-            {/* Header with Google Gemini AI branding */}
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '16px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div
-                  style={{
-                    width: '38px',
-                    height: '38px',
-                    borderRadius: '10px',
-                    background: 'linear-gradient(135deg, #4f46e5 0%, #7c3aed 50%, #db2777 100%)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    color: '#ffffff',
-                    fontSize: '1.15rem',
-                    boxShadow: '0 2px 8px rgba(124, 58, 237, 0.35)',
-                  }}
-                >
-                  <i className="fa-solid fa-wand-magic-sparkles"></i>
-                </div>
-                <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <h4 style={{ margin: 0, fontSize: '1.05rem', fontWeight: '800', color: '#1e1b4b' }}>
-                      Gemini AI Hướng Dẫn Âm Điệu & Ngữ Pháp Phát Âm
-                    </h4>
-                    <span
-                      style={{
-                        fontSize: '0.68rem',
-                        fontWeight: '800',
-                        padding: '2px 8px',
-                        borderRadius: '999px',
-                        background: 'linear-gradient(135deg, #ede9fe 0%, #fbcfe8 100%)',
-                        color: '#6d28d9',
-                        border: '1px solid #ddd6fe',
-                      }}
-                    >
-                      Google Gemini AI Engine
-                    </span>
-                  </div>
-                  <span style={{ fontSize: '0.78rem', color: '#6b7280' }}>
-                    Phân tích cao độ, điểm nhấn từ vựng và khẩu hình miệng bản xứ
-                  </span>
-                </div>
-              </div>
-
-              {/* Refresh / Re-analyze button */}
-              <button
-                type="button"
-                onClick={() => fetchGeminiIntonation(currentSentence?.sentence, evaluationResult.spokenText, evaluationResult.score, evaluationResult.wordResults)}
-                disabled={isLoadingGemini}
+          {/* Header with Google Gemini AI branding */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px', marginBottom: '16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div
                 style={{
-                  display: 'inline-flex',
+                  width: '38px',
+                  height: '38px',
+                  borderRadius: '10px',
+                  background: 'linear-gradient(135deg, #4f46e5 0%, #7c3aed 50%, #db2777 100%)',
+                  display: 'flex',
                   alignItems: 'center',
-                  gap: '6px',
-                  padding: '6px 12px',
-                  borderRadius: '8px',
-                  border: '1px solid #c7d2fe',
-                  backgroundColor: '#ffffff',
-                  color: '#4f46e5',
-                  fontSize: '0.78rem',
-                  fontWeight: '700',
-                  cursor: isLoadingGemini ? 'not-allowed' : 'pointer',
-                  transition: 'all 0.15s ease',
+                  justifyContent: 'center',
+                  color: '#ffffff',
+                  fontSize: '1.15rem',
+                  boxShadow: '0 2px 8px rgba(124, 58, 237, 0.35)',
                 }}
               >
-                <i className={`fa-solid ${isLoadingGemini ? 'fa-spinner fa-spin' : 'fa-arrows-rotate'}`}></i>
-                <span>{isLoadingGemini ? 'Đang phân tích...' : 'Phân tích lại'}</span>
-              </button>
-            </div>
-
-            {/* Content area: Loading or Gemini Analysis */}
-            {isLoadingGemini ? (
-              <div style={{ padding: '24px', textAlign: 'center', color: '#6366f1' }}>
-                <i className="fa-solid fa-circle-notch fa-spin" style={{ fontSize: '1.8rem', marginBottom: '10px' }}></i>
-                <div style={{ fontWeight: '700', fontSize: '0.92rem' }}>
-                  Gemini AI đang lắng nghe và phân tích ngữ điệu câu nói của bạn...
-                </div>
-                <div style={{ fontSize: '0.78rem', color: '#6b7280', marginTop: '4px' }}>
-                  Đang tính toán trọng âm, nối âm (linking sounds) và độ lên xuống giọng.
-                </div>
+                <i className="fa-solid fa-wand-magic-sparkles"></i>
               </div>
-            ) : geminiIntonation ? (
               <div>
-                {/* 1. Overall Comment & Pattern */}
-                <div
-                  style={{
-                    backgroundColor: '#ffffff',
-                    border: '1px solid #e0e7ff',
-                    borderRadius: '12px',
-                    padding: '14px 16px',
-                    marginBottom: '14px',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span
-                        style={{
-                          backgroundColor: '#ecfdf5',
-                          color: '#059669',
-                          fontWeight: '800',
-                          fontSize: '0.78rem',
-                          padding: '3px 10px',
-                          borderRadius: '6px',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '5px',
-                        }}
-                      >
-                        <i className="fa-solid fa-wave-square"></i>
-                        <span>{geminiIntonation.intonation_pattern || 'Falling Tone ↘'}</span>
-                      </span>
-                      <span style={{ fontSize: '0.82rem', fontWeight: '700', color: '#4f46e5' }}>
-                        Điểm âm điệu AI: {geminiIntonation.overall_intonation_score || evaluationResult.score}%
-                      </span>
-                    </div>
-                  </div>
-                  <p style={{ margin: 0, fontSize: '0.88rem', color: '#1e293b', lineHeight: 1.55 }}>
-                    {geminiIntonation.overall_comment_vi}
-                  </p>
-                </div>
-
-                {/* 2. Grid: Trọng âm từ & Nối âm / Ngắt nghỉ */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '12px', marginBottom: '14px' }}>
-                  {/* Trọng âm & Nhịp điệu (Stress & Rhythm) */}
-                  <div style={{ backgroundColor: '#ffffff', border: '1px solid #e0e7ff', borderRadius: '12px', padding: '14px 16px' }}>
-                    <div style={{ fontSize: '0.8rem', fontWeight: '800', color: '#4f46e5', textTransform: 'uppercase', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <i className="fa-solid fa-bolt"></i>
-                      <span>Trọng âm từ & Nhấn câu (Stress)</span>
-                    </div>
-                    {Array.isArray(geminiIntonation.stress_and_rhythm) && geminiIntonation.stress_and_rhythm.length > 0 ? (
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                        {geminiIntonation.stress_and_rhythm.map((item, idx) => (
-                          <div key={idx} style={{ padding: '8px 10px', backgroundColor: '#f8fafc', borderRadius: '8px', border: '1px solid #f1f5f9' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '3px' }}>
-                              <strong style={{ color: '#0f172a', fontSize: '0.9rem' }}>{item.word}</strong>
-                              <span style={{ fontSize: '0.72rem', color: '#0284c7', backgroundColor: '#e0f2fe', padding: '1px 6px', borderRadius: '4px', fontWeight: '700' }}>
-                                {item.stress}
-                              </span>
-                            </div>
-                            <div style={{ fontSize: '0.78rem', color: '#475569' }}>
-                              {item.guidance_vi}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p style={{ margin: 0, fontSize: '0.82rem', color: '#475569' }}>
-                        Nhấn mạnh vào các từ khóa mang thông tin chính (Content Words) và lướt nhẹ các trợ từ.
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Nối âm & Ngắt nghỉ (Linking & Pausing) */}
-                  <div style={{ backgroundColor: '#ffffff', border: '1px solid #e0e7ff', borderRadius: '12px', padding: '14px 16px' }}>
-                    <div style={{ fontSize: '0.8rem', fontWeight: '800', color: '#db2777', textTransform: 'uppercase', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <i className="fa-solid fa-link"></i>
-                      <span>Nối âm & Ngắt nghỉ (Linking & Pause)</span>
-                    </div>
-                    <div style={{ padding: '10px', backgroundColor: '#fdf2f8', borderRadius: '8px', border: '1px solid #fce7f3', marginBottom: '10px' }}>
-                      <p style={{ margin: 0, fontSize: '0.82rem', color: '#9d174d', lineHeight: 1.5 }}>
-                        {geminiIntonation.linking_and_pausing || 'Đọc liền mạch cụm từ, nối phụ âm cuối từ trước với nguyên âm từ sau.'}
-                      </p>
-                    </div>
-
-                    {/* Khẩu hình & Uốn lưỡi */}
-                    <div style={{ fontSize: '0.8rem', fontWeight: '800', color: '#059669', textTransform: 'uppercase', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <i className="fa-solid fa-head-side-cough"></i>
-                      <span>Khẩu hình miệng & Vị trí lưỡi</span>
-                    </div>
-                    <div style={{ padding: '10px', backgroundColor: '#ecfdf5', borderRadius: '8px', border: '1px solid #d1fae5' }}>
-                      <p style={{ margin: 0, fontSize: '0.82rem', color: '#065f46', lineHeight: 1.5 }}>
-                        {geminiIntonation.mouth_and_tongue_tips || 'Mở rộng khẩu hình vừa phải và uốn nhẹ đầu lưỡi chạm chân răng trên.'}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* 3. Lời khuyên luyện tập tiếp theo */}
-                {geminiIntonation.suggested_practice_vi && (
-                  <div
+                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                  <h4 style={{ margin: 0, fontSize: '1.05rem', fontWeight: '800', color: '#1e1b4b' }}>
+                    Gemini AI Hướng Dẫn Âm Điệu & Ngữ Pháp Phát Âm
+                  </h4>
+                  <span
                     style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '10px',
-                      padding: '10px 14px',
-                      backgroundColor: '#eff6ff',
-                      border: '1px solid #bfdbfe',
-                      borderRadius: '10px',
-                      fontSize: '0.82rem',
-                      color: '#1e40af',
+                      fontSize: '0.68rem',
+                      fontWeight: '800',
+                      padding: '2px 8px',
+                      borderRadius: '999px',
+                      background: 'linear-gradient(135deg, #ede9fe 0%, #fbcfe8 100%)',
+                      color: '#6d28d9',
+                      border: '1px solid #ddd6fe',
                     }}
                   >
-                    <i className="fa-solid fa-bullseye" style={{ fontSize: '1rem', color: '#2563eb' }}></i>
-                    <span>
-                      <strong>Mục tiêu luyện đọc tiếp theo:</strong> {geminiIntonation.suggested_practice_vi}
+                    Google Gemini AI Engine
+                  </span>
+                </div>
+                <span style={{ fontSize: '0.78rem', color: '#6b7280' }}>
+                  Phân tích cao độ, điểm nhấn từ vựng, nối âm và khẩu hình miệng bản xứ
+                </span>
+              </div>
+            </div>
+
+            {/* Refresh / Re-analyze button */}
+            <button
+              type="button"
+              onClick={() =>
+                fetchGeminiIntonation(
+                  currentSentence?.sentence,
+                  evaluationResult?.spokenText || '',
+                  evaluationResult ? evaluationResult.score : 100,
+                  evaluationResult?.wordResults || []
+                )
+              }
+              disabled={isLoadingGemini}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '6px 12px',
+                borderRadius: '8px',
+                border: '1px solid #c7d2fe',
+                backgroundColor: '#ffffff',
+                color: '#4f46e5',
+                fontSize: '0.78rem',
+                fontWeight: '700',
+                cursor: isLoadingGemini ? 'not-allowed' : 'pointer',
+                transition: 'all 0.15s ease',
+              }}
+            >
+              <i className={`fa-solid ${isLoadingGemini ? 'fa-spinner fa-spin' : 'fa-arrows-rotate'}`}></i>
+              <span>{isLoadingGemini ? 'Đang phân tích...' : 'Phân tích lại'}</span>
+            </button>
+          </div>
+
+          {/* Content area: Loading, Error, or Gemini Analysis */}
+          {isLoadingGemini ? (
+            <div style={{ padding: '24px', textAlign: 'center', color: '#6366f1' }}>
+              <i className="fa-solid fa-circle-notch fa-spin" style={{ fontSize: '1.8rem', marginBottom: '10px' }}></i>
+              <div style={{ fontWeight: '700', fontSize: '0.92rem' }}>
+                Gemini AI đang phân tích âm điệu và trọng âm cho câu này...
+              </div>
+              <div style={{ fontSize: '0.78rem', color: '#6b7280', marginTop: '4px' }}>
+                Đang tính toán trọng âm từ, nối âm (linking sounds) và khẩu hình miệng.
+              </div>
+            </div>
+          ) : geminiIntonation ? (
+            <div>
+              {/* 1. Overall Comment & Pattern */}
+              <div
+                style={{
+                  backgroundColor: '#ffffff',
+                  border: '1px solid #e0e7ff',
+                  borderRadius: '12px',
+                  padding: '14px 16px',
+                  marginBottom: '14px',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                    <span
+                      style={{
+                        backgroundColor: '#ecfdf5',
+                        color: '#059669',
+                        fontWeight: '800',
+                        fontSize: '0.78rem',
+                        padding: '3px 10px',
+                        borderRadius: '6px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                      }}
+                    >
+                      <i className="fa-solid fa-wave-square"></i>
+                      <span>{geminiIntonation.intonation_pattern || 'Falling Tone ↘'}</span>
                     </span>
+                    {evaluationResult ? (
+                      <span style={{ fontSize: '0.82rem', fontWeight: '700', color: '#4f46e5' }}>
+                        Điểm âm điệu AI: {geminiIntonation.overall_intonation_score ?? evaluationResult.score}%
+                      </span>
+                    ) : (
+                      <span style={{ fontSize: '0.76rem', fontWeight: '700', color: '#6d28d9', backgroundColor: '#f5f3ff', padding: '2px 8px', borderRadius: '6px' }}>
+                        Hướng dẫn âm điệu mẫu trước khi nói
+                      </span>
+                    )}
                   </div>
-                )}
+                </div>
+                <p style={{ margin: 0, fontSize: '0.88rem', color: '#1e293b', lineHeight: 1.55 }}>
+                  {geminiIntonation.overall_comment_vi}
+                </p>
               </div>
-            ) : (
-              <div style={{ textAlign: 'center', padding: '14px', color: '#64748b', fontSize: '0.85rem' }}>
-                Bấm nút "Phân tích lại" phía trên để Gemini AI hướng dẫn âm điệu cho câu này.
+
+              {/* 2. Grid: Trọng âm từ & Nối âm / Ngắt nghỉ */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '12px', marginBottom: '14px' }}>
+                {/* Trọng âm & Nhịp điệu (Stress & Rhythm) */}
+                <div style={{ backgroundColor: '#ffffff', border: '1px solid #e0e7ff', borderRadius: '12px', padding: '14px 16px' }}>
+                  <div style={{ fontSize: '0.8rem', fontWeight: '800', color: '#4f46e5', textTransform: 'uppercase', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <i className="fa-solid fa-bolt"></i>
+                    <span>Trọng âm từ & Nhấn câu (Stress)</span>
+                  </div>
+                  {Array.isArray(geminiIntonation.stress_and_rhythm) && geminiIntonation.stress_and_rhythm.length > 0 ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {geminiIntonation.stress_and_rhythm.map((item, idx) => (
+                        <div key={idx} style={{ padding: '8px 10px', backgroundColor: '#f8fafc', borderRadius: '8px', border: '1px solid #f1f5f9' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '3px' }}>
+                            <strong
+                              onClick={() => handleSpeakWord(item.word)}
+                              style={{ color: '#0f172a', fontSize: '0.9rem', cursor: 'pointer' }}
+                              title="Bấm để nghe phát âm từ này"
+                            >
+                              {item.word}
+                            </strong>
+                            <span style={{ fontSize: '0.72rem', color: '#0284c7', backgroundColor: '#e0f2fe', padding: '1px 6px', borderRadius: '4px', fontWeight: '700' }}>
+                              {item.stress}
+                            </span>
+                          </div>
+                          <div style={{ fontSize: '0.78rem', color: '#475569' }}>
+                            {item.guidance_vi}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p style={{ margin: 0, fontSize: '0.82rem', color: '#475569' }}>
+                      Nhấn mạnh vào các từ khóa mang thông tin chính (Content Words) và lướt nhẹ các trợ từ.
+                    </p>
+                  )}
+                </div>
+
+                {/* Nối âm & Ngắt nghỉ (Linking & Pausing) */}
+                <div style={{ backgroundColor: '#ffffff', border: '1px solid #e0e7ff', borderRadius: '12px', padding: '14px 16px' }}>
+                  <div style={{ fontSize: '0.8rem', fontWeight: '800', color: '#db2777', textTransform: 'uppercase', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <i className="fa-solid fa-link"></i>
+                    <span>Nối âm & Ngắt nghỉ (Linking & Pause)</span>
+                  </div>
+                  <div style={{ padding: '10px', backgroundColor: '#fdf2f8', borderRadius: '8px', border: '1px solid #fce7f3', marginBottom: '10px' }}>
+                    <p style={{ margin: 0, fontSize: '0.82rem', color: '#9d174d', lineHeight: 1.5 }}>
+                      {geminiIntonation.linking_and_pausing || 'Đọc liền mạch cụm từ, nối phụ âm cuối từ trước với nguyên âm từ sau.'}
+                    </p>
+                  </div>
+
+                  {/* Khẩu hình & Uốn lưỡi */}
+                  <div style={{ fontSize: '0.8rem', fontWeight: '800', color: '#059669', textTransform: 'uppercase', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <i className="fa-solid fa-head-side-cough"></i>
+                    <span>Khẩu hình miệng & Vị trí lưỡi</span>
+                  </div>
+                  <div style={{ padding: '10px', backgroundColor: '#ecfdf5', borderRadius: '8px', border: '1px solid #d1fae5' }}>
+                    <p style={{ margin: 0, fontSize: '0.82rem', color: '#065f46', lineHeight: 1.5 }}>
+                      {geminiIntonation.mouth_and_tongue_tips || 'Mở rộng khẩu hình vừa phải và uốn nhẹ đầu lưỡi chạm chân răng trên.'}
+                    </p>
+                  </div>
+                </div>
               </div>
-            )}
+
+              {/* 3. Lời khuyên luyện tập tiếp theo */}
+              {geminiIntonation.suggested_practice_vi && (
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    padding: '10px 14px',
+                    backgroundColor: '#eff6ff',
+                    border: '1px solid #bfdbfe',
+                    borderRadius: '10px',
+                    fontSize: '0.82rem',
+                    color: '#1e40af',
+                  }}
+                >
+                  <i className="fa-solid fa-bullseye" style={{ fontSize: '1rem', color: '#2563eb' }}></i>
+                  <span>
+                    <strong>Mục tiêu luyện đọc tiếp theo:</strong> {geminiIntonation.suggested_practice_vi}
+                  </span>
+                </div>
+              )}
+            </div>
+          ) : geminiError ? (
+            <div style={{ textAlign: 'center', padding: '14px', color: '#b91c1c', backgroundColor: '#fef2f2', borderRadius: '10px', border: '1px solid #fecaca', fontSize: '0.84rem' }}>
+              <i className="fa-solid fa-circle-exclamation" style={{ marginRight: '6px' }}></i>
+              {geminiError}
+            </div>
+          ) : (
+            <div style={{ textAlign: 'center', padding: '14px', color: '#64748b', fontSize: '0.85rem' }}>
+              Bấm nút "Phân tích lại" phía trên để Gemini AI phân tích lỗi phát âm cho câu này.
+            </div>
+          )}
           </div>
         )}
 

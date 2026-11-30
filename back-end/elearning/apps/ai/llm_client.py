@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import logging
 from abc import ABC, abstractmethod
@@ -123,69 +124,135 @@ class BaseLLMProvider(ABC):
 
 class GeminiLLMProvider(BaseLLMProvider):
     """
-    Tích hợp trực tiếp Google Gemini API (gemini-3.6-flash / gemini-3.7-flash).
-    Sử dụng Google GenAI SDK chính hãng.
+    Tích hợp trực tiếp Google Gemini API (gemini-3.5-flash-lite / gemini-3.5-flash)
+    qua chuẩn REST API (không phụ thuộc SDK ngoài, tương thích mọi loại API Key).
     """
 
-    def __init__(self, api_key: str, model: str = 'gemini-3.6-flash'):
-        self.api_key = api_key
+    def __init__(self, api_key: str, model: str = 'gemini-3.5-flash-lite'):
+        self.api_key = (api_key or '').strip()
         self.model = model
-        self.client = genai.Client(api_key=self.api_key) if HAS_GOOGLE_GENAI else None
+        self.fallback_models = [model] + [m for m in ['gemini-3.5-flash-lite', 'gemini-3.5-flash'] if m != model]
+        self.client = genai.Client(api_key=self.api_key) if (HAS_GOOGLE_GENAI and self.api_key) else None
+
+    @staticmethod
+    def _clean_json_text(raw_text: str) -> str:
+        text = (raw_text or '').strip()
+        if text.startswith('```json'):
+            text = text[7:]
+        if text.startswith('```'):
+            text = text[3:]
+        if text.endswith('```'):
+            text = text[:-3]
+        return text.strip()
+
+    @staticmethod
+    def _format_error_words(words_analysis: Optional[List[Dict[str, Any]]]) -> str:
+        if not words_analysis or not isinstance(words_analysis, list):
+            return "(Không có danh sách lỗi chi tiết)"
+        err_items = []
+        for w in words_analysis:
+            st = w.get('status', '')
+            if st in ('close', 'missing', 'incorrect', 'error'):
+                label = 'Gần đúng' if st == 'close' else 'Sai/Thiếu'
+                err_items.append(f"{w.get('word', '')} ({label})")
+        return ", ".join(err_items[:10]) if err_items else "Không có từ sai"
+
+    def _call_gemini_rest(
+        self,
+        prompt_text: str,
+        system_instruction: Optional[str] = None,
+        temperature: float = 0.4,
+        max_output_tokens: int = 1200,
+        json_mode: bool = False
+    ) -> Tuple[str, int, str]:
+        import urllib.request
+        if not self.api_key:
+            raise ValueError("Missing GEMINI_API_KEY")
+
+        last_err = None
+        for model_name in self.fallback_models:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={self.api_key}"
+            body: Dict[str, Any] = {
+                "contents": [{"role": "user", "parts": [{"text": prompt_text}]}],
+                "generationConfig": {
+                    "temperature": temperature,
+                    "maxOutputTokens": max_output_tokens,
+                }
+            }
+            if system_instruction:
+                body["systemInstruction"] = {"parts": [{"text": system_instruction}]}
+            if json_mode:
+                body["generationConfig"]["responseMimeType"] = "application/json"
+
+            try:
+                req = urllib.request.Request(
+                    url,
+                    data=json.dumps(body).encode('utf-8'),
+                    headers={'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0'}
+                )
+                with urllib.request.urlopen(req, timeout=22) as resp:
+                    result = json.loads(resp.read().decode('utf-8'))
+                    candidates = result.get('candidates') or []
+                    if not candidates:
+                        raise ValueError("Empty Gemini candidates")
+                    parts = candidates[0].get('content', {}).get('parts', [])
+                    text_out = "".join(p.get('text', '') for p in parts if isinstance(p, dict)).strip()
+                    if not text_out:
+                        raise ValueError("Empty Gemini response text")
+                    tokens = result.get('usageMetadata', {}).get('totalTokenCount', 150)
+                    return text_out, tokens, model_name
+            except Exception as e:
+                last_err = e
+                logger.warning(f"Gemini REST ({model_name}) failed: {e}")
+
+        raise last_err or RuntimeError("All Gemini models failed")
 
     def generate_chat_response(
         self,
         messages: List[Dict[str, str]],
         system_prompt: str
     ) -> Tuple[str, Dict[str, Any], int, str]:
-        if self.client:
+        if self.api_key:
             try:
                 formatted_contents = []
                 for msg in messages:
-                    role = 'user' if msg.get('role') == 'user' else 'model'
-                    formatted_contents.append(f"{role.upper()}: {msg.get('content', '')}")
+                    role = 'USER' if msg.get('role') == 'user' else 'ASSISTANT'
+                    formatted_contents.append(f"{role}: {msg.get('content', '')}")
 
-                full_prompt = (
-                    f"SYSTEM INSTRUCTION:\n{system_prompt}\n\n"
-                    f"CONVERSATION HISTORY:\n" + "\n".join(formatted_contents)
-                )
-
-                config = types.GenerateContentConfig(
+                full_prompt = "CONVERSATION HISTORY:\n" + "\n".join(formatted_contents)
+                reply_text, token_count, used_model = self._call_gemini_rest(
+                    prompt_text=full_prompt,
+                    system_instruction=system_prompt,
                     temperature=0.7,
                     max_output_tokens=1024,
+                    json_mode=False
                 )
 
-                response = self.client.models.generate_content(
-                    model=self.model,
-                    contents=full_prompt,
-                    config=config
-                )
-
-                reply_text = response.text or ""
-                token_count = 150
-                if hasattr(response, 'usage_metadata') and response.usage_metadata:
-                    token_count = getattr(response.usage_metadata, 'total_token_count', 150)
-
-                # Phân tích lỗi ngữ pháp trong câu của học viên nếu có
                 last_user_text = ""
                 for m in reversed(messages):
                     if m.get('role') == 'user':
                         last_user_text = m.get('content', '')
                         break
 
-                grammar_analysis = self.analyze_grammar(last_user_text) if last_user_text else {}
-                return reply_text, grammar_analysis, token_count, self.model
+                grammar_analysis = {}
+                if last_user_text and len(last_user_text.split()) >= 2:
+                    try:
+                        grammar_analysis = self.analyze_grammar(last_user_text)
+                    except Exception:
+                        grammar_analysis = {}
+
+                return reply_text, grammar_analysis, token_count, f"Gemini {used_model}"
 
             except Exception as e:
-                logger.warning(f"Gemini SDK call failed: {e}. Trying Groq fallback...")
+                logger.warning(f"Gemini chat call failed: {e}. Trying Groq fallback...")
                 groq_key = os.getenv('GROQ_API_KEY') or getattr(settings, 'GROQ_API_KEY', '')
-                if groq_key:
-                    return GroqLLMProvider(api_key=groq_key).generate_chat_response(messages, system_prompt)
+                if groq_key and groq_key.startswith('gsk_'):
+                    return GroqLLMProvider(api_key=groq_key).generate_chat_response(messages, system_prompt, allow_gemini_fallback=False)
 
-        # Fallback nếu gọi API không thành công
         return FallbackMockLLMProvider().generate_chat_response(messages, system_prompt)
 
     def analyze_grammar(self, text: str, target_level: str = 'B1') -> Dict[str, Any]:
-        if self.client and text.strip():
+        if self.api_key and text.strip():
             try:
                 prompt = (
                     f"{GRAMMAR_ANALYZER_SYSTEM_PROMPT}\n\n"
@@ -193,33 +260,18 @@ class GeminiLLMProvider(BaseLLMProvider):
                     f"Văn bản cần kiểm tra:\n{text}\n\n"
                     "LƯU Ý: Chỉ trả về JSON hợp lệ, không có bất kỳ văn bản giải thích nào ngoài khối JSON."
                 )
-
-                config = types.GenerateContentConfig(
+                raw_text, _, _ = self._call_gemini_rest(
+                    prompt_text=prompt,
                     temperature=0.2,
-                    response_mime_type="application/json"
+                    max_output_tokens=1000,
+                    json_mode=True
                 )
-
-                response = self.client.models.generate_content(
-                    model=self.model,
-                    contents=prompt,
-                    config=config
-                )
-
-                raw_text = response.text.strip()
-                if raw_text.startswith('```json'):
-                    raw_text = raw_text[7:]
-                if raw_text.startswith('```'):
-                    raw_text = raw_text[3:]
-                if raw_text.endswith('```'):
-                    raw_text = raw_text[:-3]
-
-                return json.loads(raw_text.strip())
-
+                return json.loads(self._clean_json_text(raw_text))
             except Exception as e:
                 logger.warning(f"Gemini Grammar Analysis failed: {e}. Trying Groq fallback...")
                 groq_key = os.getenv('GROQ_API_KEY') or getattr(settings, 'GROQ_API_KEY', '')
-                if groq_key:
-                    return GroqLLMProvider(api_key=groq_key).analyze_grammar(text, target_level)
+                if groq_key and groq_key.startswith('gsk_'):
+                    return GroqLLMProvider(api_key=groq_key).analyze_grammar(text, target_level, allow_gemini_fallback=False)
 
         return FallbackMockLLMProvider().analyze_grammar(text, target_level)
 
@@ -230,38 +282,31 @@ class GeminiLLMProvider(BaseLLMProvider):
         score: int = 100,
         words_analysis: Optional[List[Dict[str, Any]]] = None
     ) -> Dict[str, Any]:
-        if self.client and target_sentence.strip():
+        if self.api_key and target_sentence.strip():
             try:
-                system_instruction = SPEECH_INTONATION_SYSTEM_PROMPT.format(
-                    target_sentence=target_sentence,
-                    spoken_text=spoken_text or target_sentence,
-                    score=score
+                spoken_display = spoken_text.strip() if spoken_text and spoken_text.strip() else "(Không nhận diện được lời nói)"
+                error_words_str = self._format_error_words(words_analysis)
+                prompt_text = (
+                    SPEECH_INTONATION_SYSTEM_PROMPT
+                    .replace('__TARGET_SENTENCE__', target_sentence.strip())
+                    .replace('__SPOKEN_TEXT__', spoken_display)
+                    .replace('__SCORE__', str(score if score is not None else 0))
+                    .replace('__ERROR_WORDS__', error_words_str)
                 )
-                config = types.GenerateContentConfig(
+                raw_text, _, used_model = self._call_gemini_rest(
+                    prompt_text=prompt_text,
                     temperature=0.3,
-                    response_mime_type="application/json"
+                    max_output_tokens=1400,
+                    json_mode=True
                 )
-                response = self.client.models.generate_content(
-                    model=self.model,
-                    contents=system_instruction,
-                    config=config
-                )
-                raw_text = response.text.strip()
-                if raw_text.startswith('```json'):
-                    raw_text = raw_text[7:]
-                if raw_text.startswith('```'):
-                    raw_text = raw_text[3:]
-                if raw_text.endswith('```'):
-                    raw_text = raw_text[:-3]
-
-                data = json.loads(raw_text.strip())
-                data['provider'] = 'Google Gemini AI'
+                data = json.loads(self._clean_json_text(raw_text))
+                data['provider'] = f'Google Gemini AI ({used_model})'
                 return data
             except Exception as e:
                 logger.warning(f"Gemini Speech Intonation Analysis failed: {e}. Trying Groq fallback...")
                 groq_key = os.getenv('GROQ_API_KEY') or getattr(settings, 'GROQ_API_KEY', '')
-                if groq_key:
-                    return GroqLLMProvider(api_key=groq_key).analyze_speech_intonation(target_sentence, spoken_text, score, words_analysis)
+                if groq_key and groq_key.startswith('gsk_'):
+                    return GroqLLMProvider(api_key=groq_key).analyze_speech_intonation(target_sentence, spoken_text, score, words_analysis, allow_gemini_fallback=False)
 
         return FallbackMockLLMProvider().analyze_speech_intonation(target_sentence, spoken_text, score, words_analysis)
 
@@ -410,20 +455,70 @@ class GeminiLLMProvider(BaseLLMProvider):
 
 class GroqLLMProvider(BaseLLMProvider):
     """
-    Tích hợp Groq Cloud API (Qwen 3.8 27B / GPT-OSS) với tốc độ phản hồi cực nhanh.
+    Tích hợp Groq Cloud API (Qwen 3.8 27B / GPT-OSS 120B) với tốc độ phản hồi cực nhanh
+    và cơ chế tự động chuyển model + dự phòng sang Google Gemini REST khi gặp giới hạn 429.
     """
 
     def __init__(self, api_key: str, model: str = 'qwen/qwen3.8-27b'):
-        self.api_key = api_key
+        self.api_key = (api_key or '').strip()
         self.model = model
+        self.fallback_models = [model] + [m for m in ['qwen/qwen3.8-27b', 'openai/gpt-oss-120b'] if m != model]
         self.endpoint = "https://api.groq.com/openai/v1/chat/completions"
+
+    @staticmethod
+    def _clean_text(text: str) -> str:
+        cleaned = re.sub(r'<think>.*?</think>', '', text or '', flags=re.DOTALL).strip()
+        return cleaned
+
+    def _call_groq_with_fallback(
+        self,
+        messages: List[Dict[str, str]],
+        temperature: float = 0.7,
+        max_tokens: int = 1024,
+        json_mode: bool = False
+    ) -> Tuple[str, int, str]:
+        import urllib.request
+        last_err = None
+        for model_name in self.fallback_models:
+            payload: Dict[str, Any] = {
+                'model': model_name,
+                'messages': messages,
+                'temperature': temperature,
+                'max_tokens': max_tokens,
+            }
+            if json_mode:
+                payload['response_format'] = {'type': 'json_object'}
+
+            try:
+                req = urllib.request.Request(
+                    self.endpoint,
+                    data=json.dumps(payload).encode('utf-8'),
+                    headers={
+                        'Content-Type': 'application/json',
+                        'Authorization': f"Bearer {self.api_key}",
+                        'User-Agent': 'Mozilla/5.0'
+                    }
+                )
+                with urllib.request.urlopen(req, timeout=25) as response:
+                    result = json.loads(response.read().decode('utf-8'))
+                    raw_content = result['choices'][0]['message'].get('content') or ''
+                    content = self._clean_text(raw_content)
+                    if not content:
+                        raise ValueError(f"Empty response content from {model_name}")
+                    tokens = result.get('usage', {}).get('total_tokens', 120)
+                    return content, tokens, model_name
+            except Exception as e:
+                last_err = e
+                logger.warning(f"Groq model ({model_name}) failed: {e}")
+
+        raise last_err or RuntimeError("All Groq models failed")
 
     def generate_chat_response(
         self,
         messages: List[Dict[str, str]],
-        system_prompt: str
+        system_prompt: str,
+        allow_gemini_fallback: bool = True
     ) -> Tuple[str, Dict[str, Any], int, str]:
-        import urllib.request
         formatted_messages = [{'role': 'system', 'content': system_prompt}]
         last_user_text = ""
         for msg in messages:
@@ -437,70 +532,50 @@ class GroqLLMProvider(BaseLLMProvider):
             if role == 'user':
                 last_user_text = msg.get('content', '')
 
-        payload = {
-            'model': self.model,
-            'messages': formatted_messages,
-            'temperature': 0.7,
-            'max_tokens': 1024
-        }
-
         try:
-            req = urllib.request.Request(
-                self.endpoint,
-                data=json.dumps(payload).encode('utf-8'),
-                headers={
-                    'Content-Type': 'application/json',
-                    'Authorization': f"Bearer {self.api_key}",
-                    'User-Agent': 'Mozilla/5.0'
-                }
+            reply, tokens, used_model = self._call_groq_with_fallback(
+                messages=formatted_messages,
+                temperature=0.7,
+                max_tokens=1024,
+                json_mode=False
             )
-            with urllib.request.urlopen(req, timeout=15) as response:
-                result = json.loads(response.read().decode('utf-8'))
-                reply = result['choices'][0]['message']['content']
-                tokens = result.get('usage', {}).get('total_tokens', 120)
 
-                # Phân tích ngữ pháp câu hỏi học viên nếu cần
-                grammar_analysis = {}
-                if last_user_text and len(last_user_text.split()) >= 3:
-                    try:
-                        grammar_analysis = self.analyze_grammar(last_user_text)
-                    except Exception:
-                        grammar_analysis = {}
+            # Phân tích ngữ pháp câu hỏi học viên nếu có từ 2 từ trở lên
+            grammar_analysis = {}
+            if last_user_text and len(last_user_text.split()) >= 2:
+                try:
+                    grammar_analysis = self.analyze_grammar(last_user_text)
+                except Exception:
+                    grammar_analysis = {}
 
-                return reply, grammar_analysis, tokens, f"Groq {self.model}"
+            return reply, grammar_analysis, tokens, f"Groq {used_model}"
         except Exception as e:
-            logger.warning(f"Groq API call failed: {e}. Falling back to Mock Provider.")
+            logger.warning(f"All Groq chat models failed: {e}. Trying Gemini fallback...")
+            if allow_gemini_fallback:
+                gemini_key = os.getenv('GEMINI_API_KEY') or getattr(settings, 'GEMINI_API_KEY', '')
+                if gemini_key:
+                    return GeminiLLMProvider(api_key=gemini_key, model='gemini-3.5-flash-lite').generate_chat_response(messages, system_prompt)
 
         return FallbackMockLLMProvider().generate_chat_response(messages, system_prompt)
 
-    def analyze_grammar(self, text: str, target_level: str = 'B1') -> Dict[str, Any]:
-        import urllib.request
-        payload = {
-            'model': self.model,
-            'messages': [
-                {'role': 'system', 'content': GRAMMAR_ANALYZER_SYSTEM_PROMPT},
-                {'role': 'user', 'content': f"Phân tích đoạn văn bản tiếng Anh sau:\n\n{text}"}
-            ],
-            'temperature': 0.2,
-            'response_format': {'type': 'json_object'}
-        }
-
+    def analyze_grammar(self, text: str, target_level: str = 'B1', allow_gemini_fallback: bool = True) -> Dict[str, Any]:
         try:
-            req = urllib.request.Request(
-                self.endpoint,
-                data=json.dumps(payload).encode('utf-8'),
-                headers={
-                    'Content-Type': 'application/json',
-                    'Authorization': f"Bearer {self.api_key}",
-                    'User-Agent': 'Mozilla/5.0'
-                }
+            raw_json, _, _ = self._call_groq_with_fallback(
+                messages=[
+                    {'role': 'system', 'content': GRAMMAR_ANALYZER_SYSTEM_PROMPT},
+                    {'role': 'user', 'content': f"Phân tích đoạn văn bản tiếng Anh sau:\n\n{text}"}
+                ],
+                temperature=0.2,
+                max_tokens=1000,
+                json_mode=True
             )
-            with urllib.request.urlopen(req, timeout=15) as response:
-                result = json.loads(response.read().decode('utf-8'))
-                raw_json = result['choices'][0]['message']['content']
-                return json.loads(raw_json)
+            return json.loads(GeminiLLMProvider._clean_json_text(raw_json))
         except Exception as e:
-            logger.warning(f"Groq Grammar Analysis failed: {e}. Falling back to Mock Provider.")
+            logger.warning(f"Groq Grammar Analysis failed: {e}. Trying Gemini fallback...")
+            if allow_gemini_fallback:
+                gemini_key = os.getenv('GEMINI_API_KEY') or getattr(settings, 'GEMINI_API_KEY', '')
+                if gemini_key:
+                    return GeminiLLMProvider(api_key=gemini_key, model='gemini-3.5-flash-lite').analyze_grammar(text, target_level)
 
         return FallbackMockLLMProvider().analyze_grammar(text, target_level)
 
@@ -509,40 +584,41 @@ class GroqLLMProvider(BaseLLMProvider):
         target_sentence: str,
         spoken_text: str,
         score: int = 100,
-        words_analysis: Optional[List[Dict[str, Any]]] = None
+        words_analysis: Optional[List[Dict[str, Any]]] = None,
+        allow_gemini_fallback: bool = True
     ) -> Dict[str, Any]:
-        if self.client and target_sentence.strip():
-            try:
-                system_instruction = SPEECH_INTONATION_SYSTEM_PROMPT.format(
-                    target_sentence=target_sentence,
-                    spoken_text=spoken_text or target_sentence,
-                    score=score
-                )
-                config = types.GenerateContentConfig(
-                    temperature=0.3,
-                    response_mime_type="application/json"
-                )
-                response = self.client.models.generate_content(
-                    model=self.model,
-                    contents=system_instruction,
-                    config=config
-                )
-                raw_text = response.text.strip()
-                if raw_text.startswith('```json'):
-                    raw_text = raw_text[7:]
-                if raw_text.startswith('```'):
-                    raw_text = raw_text[3:]
-                if raw_text.endswith('```'):
-                    raw_text = raw_text[:-3]
+        if not target_sentence.strip():
+            return FallbackMockLLMProvider().analyze_speech_intonation(target_sentence, spoken_text, score, words_analysis)
 
-                data = json.loads(raw_text.strip())
-                data['provider'] = 'Google Gemini AI'
-                return data
-            except Exception as e:
-                logger.warning(f"Gemini Speech Intonation Analysis failed: {e}. Trying Groq fallback...")
-                groq_key = os.getenv('GROQ_API_KEY') or getattr(settings, 'GROQ_API_KEY', '')
-                if groq_key:
-                    return GroqLLMProvider(api_key=groq_key).analyze_speech_intonation(target_sentence, spoken_text, score, words_analysis)
+        spoken_display = spoken_text.strip() if spoken_text and spoken_text.strip() else "(Không nhận diện được lời nói)"
+        error_words_str = GeminiLLMProvider._format_error_words(words_analysis)
+        prompt_text = (
+            SPEECH_INTONATION_SYSTEM_PROMPT
+            .replace('__TARGET_SENTENCE__', target_sentence.strip())
+            .replace('__SPOKEN_TEXT__', spoken_display)
+            .replace('__SCORE__', str(score if score is not None else 0))
+            .replace('__ERROR_WORDS__', error_words_str)
+        )
+
+        try:
+            raw_text, _, used_model = self._call_groq_with_fallback(
+                messages=[
+                    {'role': 'system', 'content': 'Bạn là Chuyên gia Ngữ âm & Âm điệu Tiếng Anh (AI Pronunciation Coach). Luôn chỉ trả về JSON hợp lệ.'},
+                    {'role': 'user', 'content': prompt_text}
+                ],
+                temperature=0.3,
+                max_tokens=1400,
+                json_mode=True
+            )
+            data = json.loads(GeminiLLMProvider._clean_json_text(raw_text))
+            data['provider'] = f'AI Coach ({used_model})'
+            return data
+        except Exception as e:
+            logger.warning(f"Groq Speech Intonation Analysis failed: {e}. Trying Gemini fallback...")
+            if allow_gemini_fallback:
+                gemini_key = os.getenv('GEMINI_API_KEY') or getattr(settings, 'GEMINI_API_KEY', '')
+                if gemini_key:
+                    return GeminiLLMProvider(api_key=gemini_key, model='gemini-3.5-flash-lite').analyze_speech_intonation(target_sentence, spoken_text, score, words_analysis)
 
         return FallbackMockLLMProvider().analyze_speech_intonation(target_sentence, spoken_text, score, words_analysis)
 
@@ -1103,12 +1179,19 @@ class FallbackMockLLMProvider(BaseLLMProvider):
         if len(words) >= 4:
             linking_tip = f"Khi đọc cụm '{words[0]} {words[1]}', hãy đọc liền mạch không ngắt hơi giữa chừng để ngữ điệu mềm mại tự nhiên."
 
-        score_val = max(50, min(100, int(score or 85)))
-        comment = (
-            f"🌟 Ngữ điệu và nhịp đọc của bạn rất chuẩn xác ({score_val}%). Bạn duy trì được trường độ tốt và nhịp thở ổn định!"
-            if score_val >= 85
-            else f"👍 Âm điệu khá tốt ({score_val}%). Hãy lưu ý quy tắc {pattern} và nhấn rõ hơn vào các từ khóa chính để giọng nói thêm truyền cảm."
-        )
+        has_spoken = bool((spoken_text or '').strip())
+        score_val = max(0, min(100, int(score if score is not None else 85)))
+        if not has_spoken:
+            comment = (
+                f"🎯 Hướng dẫn âm điệu trước khi đọc: Câu này sử dụng mẫu {pattern}. "
+                f"Hãy nhấn rõ vào các từ mang nghĩa chính bên dưới, lướt nhẹ các từ nối và giữ hơi thở đều nhé!"
+            )
+        elif score_val >= 85:
+            comment = f"🌟 Ngữ điệu và nhịp đọc của bạn rất chuẩn xác ({score_val}%). Bạn duy trì được trường độ tốt và nhịp thở ổn định!"
+        elif score_val >= 50:
+            comment = f"👍 Âm điệu khá tốt ({score_val}%). Hãy lưu ý quy tắc {pattern} và nhấn rõ hơn vào các từ khóa chính để giọng nói thêm truyền cảm."
+        else:
+            comment = f"💪 Bạn mới đọc khớp {score_val}% câu mẫu (nhận diện: \"{spoken_text}\"). Hãy nghe giọng bản xứ 0.8x, nhìn dòng IPA phía trên và đọc chậm lại từng cụm từ theo hướng dẫn bên dưới nhé!"
 
         return {
             "provider": "Google Gemini AI (Pedagogical Engine)",
@@ -1523,15 +1606,15 @@ class FallbackMockLLMProvider(BaseLLMProvider):
 def get_llm_provider() -> BaseLLMProvider:
     """
     Factory function chọn LLM Provider phù hợp dựa trên cấu hình môi trường.
-    Ưu tiên Groq Cloud tốc độ cao (Qwen 3.8 / Llama 3) và Gemini Studio.
+    Ưu tiên Groq Cloud tốc độ cao (Qwen 3.8 / GPT-OSS 120B) có tự động dự phòng sang Google Gemini 3.5 Flash Lite.
     """
-    groq_key = os.getenv('GROQ_API_KEY') or getattr(settings, 'GROQ_API_KEY', '')
+    groq_key = (os.getenv('GROQ_API_KEY') or getattr(settings, 'GROQ_API_KEY', '') or '').strip()
     if groq_key and groq_key.startswith('gsk_'):
         return GroqLLMProvider(api_key=groq_key, model='qwen/qwen3.8-27b')
 
-    gemini_key = os.getenv('GEMINI_API_KEY') or getattr(settings, 'GEMINI_API_KEY', '')
-    if gemini_key and gemini_key.startswith('AIza'):
-        return GeminiLLMProvider(api_key=gemini_key, model='gemini-2.0-flash')
+    gemini_key = (os.getenv('GEMINI_API_KEY') or getattr(settings, 'GEMINI_API_KEY', '') or '').strip()
+    if gemini_key:
+        return GeminiLLMProvider(api_key=gemini_key, model='gemini-3.5-flash-lite')
 
     return FallbackMockLLMProvider()
 

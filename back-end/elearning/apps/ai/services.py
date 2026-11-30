@@ -135,7 +135,7 @@ class AIService:
             )
 
             # Lấy 10 tin nhắn gần nhất để làm ngữ cảnh hội thoại liên tục
-            recent_messages = list(session.messages.order_by('created_at')[:10])
+            recent_messages = list(session.messages.order_by('-created_at')[:10])[::-1]
             history = []
             for msg in recent_messages:
                 role = 'user' if msg.sender_type == MessageSenderType.USER else 'assistant'
@@ -191,14 +191,32 @@ class AIService:
     ) -> Dict[str, Any]:
         """
         Đánh giá chuyên sâu ngữ điệu (Intonation), trọng âm (Stress), nối âm và khẩu hình khi học viên luyện nói.
+        Ưu tiên Google Gemini AI trước nếu có GEMINI_API_KEY, sau đó tự động dự phòng sang Groq / Pedagogical Engine.
         """
-        provider = get_llm_provider()
-        return provider.analyze_speech_intonation(
-            target_sentence=target_sentence,
-            spoken_text=spoken_text,
-            score=score,
-            words_analysis=words_analysis
-        )
+        import os
+        from django.conf import settings
+        from .llm_client import GeminiLLMProvider, FallbackMockLLMProvider
+
+        try:
+            gemini_key = (os.getenv('GEMINI_API_KEY') or getattr(settings, 'GEMINI_API_KEY', '') or '').strip()
+            if gemini_key:
+                provider = GeminiLLMProvider(api_key=gemini_key, model='gemini-3.5-flash-lite')
+            else:
+                provider = get_llm_provider()
+
+            return provider.analyze_speech_intonation(
+                target_sentence=target_sentence,
+                spoken_text=spoken_text,
+                score=score,
+                words_analysis=words_analysis
+            )
+        except Exception:
+            return FallbackMockLLMProvider().analyze_speech_intonation(
+                target_sentence=target_sentence,
+                spoken_text=spoken_text,
+                score=score,
+                words_analysis=words_analysis
+            )
 
 
 class AIQuizService:
