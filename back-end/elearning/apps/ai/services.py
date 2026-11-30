@@ -182,6 +182,24 @@ class AIService:
         provider = get_llm_provider()
         return provider.analyze_grammar(text=text.strip(), target_level=target_level)
 
+    @staticmethod
+    def analyze_speech_intonation(
+        target_sentence: str,
+        spoken_text: str = '',
+        score: int = 100,
+        words_analysis: list = None
+    ) -> Dict[str, Any]:
+        """
+        Đánh giá chuyên sâu ngữ điệu (Intonation), trọng âm (Stress), nối âm và khẩu hình khi học viên luyện nói.
+        """
+        provider = get_llm_provider()
+        return provider.analyze_speech_intonation(
+            target_sentence=target_sentence,
+            spoken_text=spoken_text,
+            score=score,
+            words_analysis=words_analysis
+        )
+
 
 class AIQuizService:
     """

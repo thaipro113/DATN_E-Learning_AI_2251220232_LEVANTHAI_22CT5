@@ -15,7 +15,8 @@ from .views import (
     MaterialCreateAPIView,
     MaterialDetailAPIView,
     AdminActivityStatsAPIView,
-    TeacherCourseStudentsAPIView
+    TeacherCourseStudentsAPIView,
+    CourseReviewListCreateAPIView
 )
 
 app_name = 'courses'
@@ -37,6 +38,7 @@ urlpatterns = [
     path('<str:identifier>/publish/', CoursePublishAPIView.as_view(), name='course_publish'),
     path('<str:identifier>/approve/', CourseApproveAPIView.as_view(), name='course_approve'),
     path('<str:identifier>/reject/', CourseRejectAPIView.as_view(), name='course_reject'),
+    path('<uuid:course_id>/reviews/', CourseReviewListCreateAPIView.as_view(), name='course_reviews'),
 
     # 3. Chương học (Chapters)
     path('<uuid:course_id>/chapters/', ChapterListCreateAPIView.as_view(), name='chapter_create'),

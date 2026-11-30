@@ -8,7 +8,8 @@ from .views import (
     GenerateTeacherQuizAPIView,
     GenerateCourseDescriptionAPIView,
     QuestionAnalysisAPIView,
-    AIRoadmapGenerateAPIView
+    AIRoadmapGenerateAPIView,
+    AnalyzeSpeechIntonationAPIView
 )
 
 app_name = 'ai'
@@ -36,5 +37,8 @@ urlpatterns = [
 
     # 6. AI Phân tích học thuật chuyên sâu câu hỏi (Real LLM Question Analysis)
     path('questions/analyze/', QuestionAnalysisAPIView.as_view(), name='analyze_question'),
+
+    # 7. Gemini AI Phân tích & Hướng dẫn âm điệu phát âm (Speech Intonation Analysis)
+    path('speaking/analyze-intonation/', AnalyzeSpeechIntonationAPIView.as_view(), name='analyze_speech_intonation'),
 ]
 

@@ -42,18 +42,21 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
     setCurrentPage(1);
   }, [activeAdminNav, searchTerm, analysisSearch, analysisLevelFilter]);
 
-  // Create User Modal State (Dành cho Admin tạo tài khoản bao gồm Thẩm định viên REVIEWER)
+  // Create User Modal State
   const [showCreateUserModal, setShowCreateUserModal] = useState(false);
   const [newUserForm, setNewUserForm] = useState({
     email: '',
     fullName: '',
     password: '',
-    role: 'REVIEWER',
+    role: 'STUDENT',
     level: 'B1',
     phoneNumber: '',
     bio: '',
     isSubmitting: false,
   });
+
+  // Curriculum Preview Modal (Dành cho Admin duyệt giáo trình trực tiếp)
+  const [curriculumPreview, setCurriculumPreview] = useState(null);
 
   // Edit User Modal State
   const [editingUserModal, setEditingUserModal] = useState({
@@ -407,7 +410,7 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
         email: '',
         fullName: '',
         password: '',
-        role: 'REVIEWER',
+        role: 'STUDENT',
         level: 'B1',
         phoneNumber: '',
         bio: '',
@@ -537,6 +540,30 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
     } finally {
       setCourseForm((prev) => ({ ...prev, isSubmitting: false }));
     }
+  };
+
+  // 3.0 Admin Xem & Kiểm duyệt giáo trình chi tiết từ Giảng viên
+  const handleOpenCurriculumPreview = async (course) => {
+    setCurriculumPreview({ course, loading: true, chapters: [] });
+    try {
+      const res = await courseAPI.getCourseDetail(course.id || course.slug);
+      const detail = res.data?.data || res.data;
+      setCurriculumPreview({ course: detail, loading: false, chapters: detail.chapters || [] });
+    } catch (err) {
+      console.error(err);
+      setCurriculumPreview({ course, loading: false, chapters: [] });
+      setToastMsg({ type: 'error', text: 'Không thể tải toàn bộ giáo trình khóa học.' });
+    }
+  };
+
+  const handleApproveFromPreview = async (course) => {
+    await handleApproveCourse(course);
+    setCurriculumPreview(null);
+  };
+
+  const handleRejectFromPreview = (course) => {
+    setCurriculumPreview(null);
+    handleOpenRejectModal(course);
   };
 
   // 3.1 Admin phê duyệt khóa học (status -> PUBLISHED)
@@ -1802,7 +1829,7 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                     style={{ backgroundColor: '#7c3aed', display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' }}
                   >
                     <i className="fa-solid fa-user-plus"></i>
-                    <span>Thêm Người Dùng / Thẩm Định Viên</span>
+                    <span>Thêm Người Dùng</span>
                   </button>
                   <input
                     type="text"
@@ -1884,7 +1911,6 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                             >
                               <option value="STUDENT">STUDENT</option>
                               <option value="TEACHER">TEACHER</option>
-                              <option value="REVIEWER">REVIEWER</option>
                               <option value="ADMIN">ADMIN</option>
                             </select>
                           </td>
@@ -1990,10 +2016,10 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                 <div>
                   <h3 style={{ fontSize: '1.15rem', fontWeight: '800', margin: 0 }}>
                     <i className="fa-solid fa-clipboard-check" style={{ color: '#059669', marginRight: '8px' }}></i>
-                    Quản Trị Phê Duyệt & Phân Công Thẩm Định Khóa Học
+                    Quản Trị Phê Duyệt Giáo Trình Khóa Học
                   </h3>
                   <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '3px 0 0 0' }}>
-                    Giảng viên tự tạo khóa học & nội dung giáo trình. Admin tạo danh mục và gán Thẩm định viên xem xét duyệt.
+                    Giảng viên biên soạn giáo trình và gửi phê duyệt. Admin trực tiếp xem xét chi tiết giáo trình bài giảng và duyệt xuất bản.
                   </p>
                 </div>
 
@@ -2098,7 +2124,6 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                     <tr style={{ borderBottom: '2px solid var(--border-color)', textAlign: 'left', color: 'var(--text-muted)' }}>
                       <th style={{ padding: '10px' }}>Tên khóa học</th>
                       <th style={{ padding: '10px' }}>Phụ trách & Đồng giảng</th>
-                      <th style={{ padding: '10px' }}>Thẩm định viên</th>
                       <th style={{ padding: '10px' }}>Trình độ</th>
                       <th style={{ padding: '10px' }}>Trạng thái</th>
                       <th style={{ padding: '10px' }}>Học phí</th>
@@ -2153,18 +2178,6 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                                 <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '4px' }}>
                                   <i className="fa-solid fa-users" style={{ color: '#0891b2', fontSize: '0.75rem' }}></i>
                                   <span>Đồng giảng: {c.co_teachers.map((t) => t.full_name).join(', ')}</span>
-                                </div>
-                              )}
-                            </td>
-                            <td style={{ padding: '12px 10px' }}>
-                              <div style={{ fontSize: '0.82rem', fontWeight: '600', color: (c.assigned_reviewer || (c.co_reviewers && c.co_reviewers.length > 0)) ? 'var(--text-main)' : 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                                <i className="fa-solid fa-scale-balanced" style={{ color: c.assigned_reviewer ? '#e11d48' : '#94a3b8', fontSize: '0.8rem' }}></i>
-                                <span>{c.assigned_reviewer?.full_name || c.reviewed_by?.full_name || 'Chưa phân công'}</span>
-                              </div>
-                              {Array.isArray(c.co_reviewers) && c.co_reviewers.length > 0 && (
-                                <div style={{ fontSize: '0.72rem', color: '#be123c', display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px', fontWeight: '600' }}>
-                                  <i className="fa-solid fa-users" style={{ color: '#e11d48', fontSize: '0.7rem' }}></i>
-                                  <span>Hội đồng: +{c.co_reviewers.length} Thẩm định</span>
                                 </div>
                               )}
                             </td>
@@ -2318,24 +2331,24 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
 
                                 <button
                                   type="button"
-                                  onClick={() => handleOpenAssignModal(c)}
+                                  onClick={() => handleOpenCurriculumPreview(c)}
                                   style={{
                                     padding: '4px 9px',
                                     fontSize: '0.78rem',
                                     fontWeight: '700',
-                                    backgroundColor: c.assigned_reviewer ? '#f0fdf4' : '#fef3c7',
-                                    color: c.assigned_reviewer ? '#166534' : '#b45309',
-                                    border: c.assigned_reviewer ? '1px solid #bbf7d0' : '1px solid #fde68a',
+                                    backgroundColor: '#f0f9ff',
+                                    color: '#0284c7',
+                                    border: '1px solid #bae6fd',
                                     borderRadius: '4px',
                                     cursor: 'pointer',
                                     display: 'inline-flex',
                                     alignItems: 'center',
                                     gap: '5px',
                                   }}
-                                  title="Admin chỉ định Chuyên gia Thẩm định viên vào khóa học để xem xét và đánh giá"
+                                  title="Admin xem toàn bộ chương mục, bài giảng và duyệt khóa học"
                                 >
-                                  <i className="fa-solid fa-scale-balanced" style={{ color: c.assigned_reviewer ? '#16a34a' : '#d97706' }}></i>
-                                  <span>{c.assigned_reviewer ? 'Đổi Thẩm định' : 'Gán Thẩm định'}</span>
+                                  <i className="fa-solid fa-book-open" style={{ color: '#0284c7' }}></i>
+                                  <span>Xem giáo trình</span>
                                 </button>
 
                                 <button
@@ -3048,7 +3061,6 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                   >
                     <option value="STUDENT">STUDENT (Học viên)</option>
                     <option value="TEACHER">TEACHER (Giáo viên)</option>
-                    <option value="REVIEWER">REVIEWER (Thẩm định viên / Phản biện)</option>
                     <option value="ADMIN">ADMIN (Quản trị)</option>
                   </select>
                 </div>
@@ -3149,9 +3161,8 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                     onChange={(e) => setNewUserForm({ ...newUserForm, role: e.target.value })}
                     style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid var(--border-color)', fontSize: '0.88rem', fontWeight: '700' }}
                   >
-                    <option value="REVIEWER">REVIEWER (Thẩm định viên bài giảng)</option>
-                    <option value="TEACHER">TEACHER (Giáo viên / Giảng viên)</option>
                     <option value="STUDENT">STUDENT (Học viên)</option>
+                    <option value="TEACHER">TEACHER (Giáo viên / Giảng viên)</option>
                     <option value="ADMIN">ADMIN (Quản trị viên)</option>
                   </select>
                 </div>
@@ -3287,341 +3298,226 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
         </div>
       )}
 
-      {/* MODAL 2.5: PHÂN CÔNG CHUYÊN GIA THẨM ĐỊNH KHÓA HỌC */}
-      {showCourseModal && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(15, 23, 42, 0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 120, padding: '20px' }}>
-          <div style={{ backgroundColor: 'var(--bg-surface)', borderRadius: 'var(--radius-lg)', maxWidth: '580px', width: '100%', maxHeight: '90vh', overflowY: 'auto', padding: '24px', boxShadow: 'var(--shadow-lg)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', borderBottom: '1px solid var(--border-color)', paddingBottom: '12px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{ width: '38px', height: '38px', borderRadius: '10px', backgroundColor: '#ffe4e6', color: '#e11d48', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.15rem' }}>
-                  <i className="fa-solid fa-scale-balanced"></i>
+      {/* MODAL 2.5: XEM GIÁO TRÌNH & PHÊ DUYỆT KHÓA HỌC CHO ADMIN */}
+      {curriculumPreview && (
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(15, 23, 42, 0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 120, padding: '20px' }}>
+          <div style={{ backgroundColor: 'var(--bg-surface)', borderRadius: 'var(--radius-lg)', maxWidth: '860px', width: '100%', maxHeight: '92vh', display: 'flex', flexDirection: 'column', boxShadow: 'var(--shadow-lg)', overflow: 'hidden' }}>
+            {/* Header */}
+            <div style={{ padding: '18px 24px', borderBottom: '1px solid var(--border-color)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'var(--bg-subtle)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <div style={{ width: '42px', height: '42px', borderRadius: '10px', backgroundColor: '#e0f2fe', color: '#0284c7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.25rem' }}>
+                  <i className="fa-solid fa-book-open-reader"></i>
                 </div>
                 <div>
-                  <h3 style={{ fontSize: '1.15rem', fontWeight: '800', margin: 0, color: 'var(--text-main)' }}>
-                    Phân Công Thẩm Định Viên Khóa Học
+                  <h3 style={{ fontSize: '1.2rem', fontWeight: '800', margin: 0, color: 'var(--text-main)' }}>
+                    Kiểm Duyệt Giáo Trình Khóa Học
                   </h3>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                    Chỉ định chuyên gia Reviewer duyệt giáo trình & xuất bản khóa học
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '2px' }}>
+                    Admin trực tiếp đánh giá chất lượng chương mục & bài học trước khi xuất bản
                   </div>
                 </div>
               </div>
               <button
-                onClick={() => setShowCourseModal(false)}
-                style={{ border: 'none', background: 'none', fontSize: '1.2rem', color: 'var(--text-muted)', cursor: 'pointer' }}
+                onClick={() => setCurriculumPreview(null)}
+                style={{ border: 'none', background: 'none', fontSize: '1.3rem', color: 'var(--text-muted)', cursor: 'pointer' }}
               >
                 <i className="fa-solid fa-xmark"></i>
               </button>
             </div>
 
-            {/* CARD THÔNG TIN KHÓA HỌC (READ-ONLY) */}
-            <div style={{ padding: '12px 14px', borderRadius: '8px', backgroundColor: 'var(--bg-subtle)', border: '1px solid var(--border-color)', marginBottom: '16px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <div style={{ fontSize: '0.74rem', fontWeight: '700', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                Khóa học cần thẩm định:
-              </div>
-              <div style={{ fontSize: '1.05rem', fontWeight: '800', color: 'var(--text-main)', lineHeight: '1.35' }}>
-                {courseForm.title}
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                <span>
-                  <i className="fa-solid fa-chalkboard-user" style={{ marginRight: '4px', color: '#4338ca' }}></i>
-                  Giảng viên: <strong style={{ color: 'var(--text-main)' }}>{courseForm.teacherName}</strong>
-                </span>
-                <span>
-                  <i className="fa-solid fa-tag" style={{ marginRight: '4px', color: '#0284c7' }}></i>
-                  {courseForm.categoryName}
-                </span>
-                <span style={{ padding: '1px 6px', borderRadius: '4px', backgroundColor: '#e0f2fe', color: '#0369a1', fontWeight: '700' }}>
-                  {courseForm.level}
-                </span>
-              </div>
-            </div>
-
-            <form onSubmit={handleSaveCourse} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              {/* KHỐI CHỌN THẨM ĐỊNH VIÊN */}
-              <div style={{ padding: '14px', borderRadius: '8px', backgroundColor: '#fff1f2', border: '1.5px solid #fecdd3', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px dashed #fecdd3', paddingBottom: '8px' }}>
-                  <div style={{ fontSize: '0.82rem', fontWeight: '800', color: '#be123c', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <i className="fa-solid fa-shield-halved" style={{ color: '#e11d48' }}></i>
-                    <span>HÌNH THỨC THẨM ĐỊNH</span>
-                  </div>
-                  {/* Nút chuyển đổi chế độ Thẩm định viên: 1 Thẩm định viên (mặc định) HOẶC Hội đồng nhiều thẩm định */}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px', backgroundColor: '#ffffff', padding: '2px 4px', borderRadius: '6px', border: '1px solid #fecdd3' }}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowCoReviewerSection(false);
-                        setCourseForm({ ...courseForm, co_reviewer_ids: [] });
-                      }}
-                      style={{
-                        border: 'none',
-                        padding: '4px 9px',
-                        borderRadius: '4px',
-                        fontSize: '0.74rem',
-                        fontWeight: !showCoReviewerSection ? '700' : '500',
-                        backgroundColor: !showCoReviewerSection ? '#e11d48' : 'transparent',
-                        color: !showCoReviewerSection ? '#fff' : 'var(--text-muted)',
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease',
-                      }}
-                      title="Chỉ định 1 Thẩm định viên chịu trách nhiệm duyệt khóa học"
-                    >
-                      <i className="fa-solid fa-user-shield" style={{ marginRight: '4px' }}></i>
-                      1 Thẩm định viên
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowCoReviewerSection(true)}
-                      style={{
-                        border: 'none',
-                        padding: '4px 9px',
-                        borderRadius: '4px',
-                        fontSize: '0.74rem',
-                        fontWeight: showCoReviewerSection ? '700' : '500',
-                        backgroundColor: showCoReviewerSection ? '#e11d48' : 'transparent',
-                        color: showCoReviewerSection ? '#fff' : 'var(--text-muted)',
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease',
-                      }}
-                      title="Chuyển sang chế độ Hội đồng nhiều Thẩm định viên cùng tham gia phản biện"
-                    >
-                      <i className="fa-solid fa-users" style={{ marginRight: '4px' }}></i>
-                      Hội đồng nhiều thẩm định {courseForm.co_reviewer_ids.length > 0 ? `(${courseForm.co_reviewer_ids.length + 1})` : ''}
-                    </button>
-                  </div>
+            {/* Body */}
+            <div style={{ padding: '24px', overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: '18px' }}>
+              {curriculumPreview.loading ? (
+                <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)' }}>
+                  <i className="fa-solid fa-spinner fa-spin" style={{ fontSize: '2rem', color: '#0284c7', marginBottom: '10px' }}></i>
+                  <div>Đang tải nội dung giáo trình chi tiết...</div>
                 </div>
+              ) : (
+                <>
+                  {/* Course Overview Card */}
+                  <div style={{ padding: '16px 20px', borderRadius: '12px', backgroundColor: 'var(--bg-subtle)', border: '1px solid var(--border-color)' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px', marginBottom: '12px' }}>
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                          <span style={{ padding: '2px 8px', borderRadius: '4px', backgroundColor: '#e0f2fe', color: '#0369a1', fontWeight: '800', fontSize: '0.75rem' }}>
+                            {curriculumPreview.course?.level || 'B1'}
+                          </span>
+                          {curriculumPreview.course?.category?.name && (
+                            <span style={{ fontSize: '0.8rem', color: '#0891b2', fontWeight: '700' }}>
+                              <i className="fa-solid fa-tag" style={{ marginRight: '4px' }}></i>
+                              {curriculumPreview.course.category.name}
+                            </span>
+                          )}
+                        </div>
+                        <h2 style={{ fontSize: '1.25rem', fontWeight: '800', color: 'var(--text-main)', margin: 0 }}>
+                          {curriculumPreview.course?.title}
+                        </h2>
+                      </div>
 
-                {/* 1. CHUYÊN GIA THẨM ĐỊNH CHÍNH */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                  <label style={{ fontSize: '0.82rem', fontWeight: '800', color: '#be123c', display: 'flex', alignItems: 'center', gap: '6px', margin: 0 }}>
-                    <i className="fa-solid fa-star" style={{ color: '#e11d48', fontSize: '0.75rem' }}></i>
-                    <span>{showCoReviewerSection ? 'Thẩm định viên chính (Chủ trì / Trưởng hội đồng) *:' : 'Thẩm định viên phụ trách duyệt khóa học (Reviewer):'}</span>
-                  </label>
-                  <select
-                    value={courseForm.assigned_reviewer_id}
-                    onChange={(e) => {
-                      const newRId = e.target.value;
-                      setCourseForm({
-                        ...courseForm,
-                        assigned_reviewer_id: newRId,
-                        co_reviewer_ids: courseForm.co_reviewer_ids.filter((id) => id !== newRId),
-                      });
-                    }}
-                    style={{ width: '100%', padding: '9px 12px', borderRadius: '6px', border: '1px solid #fda4af', fontSize: '0.88rem', fontWeight: '700', backgroundColor: '#fff', color: '#0f172a' }}
-                  >
-                    <option value="">-- Chưa chỉ định (Để trống nếu chưa có) --</option>
-                    {reviewerUsers.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.full_name || r.email} ({r.email})
-                      </option>
-                    ))}
-                  </select>
-                  <p style={{ margin: 0, fontSize: '0.74rem', color: '#9f1239', lineHeight: '1.35' }}>
-                    * Admin chỉ định Thẩm định viên gán riêng cho khóa học này. Chỉ Thẩm định viên được phân công mới có quyền xem giáo trình và duyệt xuất bản.
-                  </p>
-                </div>
-
-                {/* Khi bật chế độ Hội đồng nhiều Thẩm định viên */}
-                {showCoReviewerSection && (
-                  <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#ffffff', border: '1px solid #fbcfe8', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                      <label style={{ fontSize: '0.8rem', fontWeight: '700', color: '#9d174d', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <i className="fa-solid fa-users-viewfinder"></i>
-                        <span>Hội đồng Thẩm định viên đồng phản biện ({courseForm.co_reviewer_ids.length}):</span>
-                      </label>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const selectableIds = reviewerUsers
-                              .filter((r) => r.id !== courseForm.assigned_reviewer_id)
-                              .map((r) => r.id);
-                            setCourseForm({ ...courseForm, co_reviewer_ids: selectableIds });
-                          }}
-                          style={{
-                            fontSize: '0.72rem',
-                            fontWeight: '700',
-                            padding: '3px 8px',
-                            borderRadius: '4px',
-                            backgroundColor: '#fce7f3',
-                            color: '#9d174d',
-                            border: '1px solid #fbcfe8',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Chọn tất cả
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setCourseForm({ ...courseForm, co_reviewer_ids: [] })}
-                          style={{
-                            fontSize: '0.72rem',
-                            fontWeight: '600',
-                            padding: '3px 8px',
-                            borderRadius: '4px',
-                            backgroundColor: '#f1f5f9',
-                            color: '#64748b',
-                            border: '1px solid #cbd5e1',
-                            cursor: 'pointer',
-                          }}
-                        >
-                          Bỏ chọn
-                        </button>
+                      {/* Status badge */}
+                      <div>
+                        {curriculumPreview.course?.status === 'PENDING' && (
+                          <span style={{ padding: '4px 10px', borderRadius: '6px', backgroundColor: '#fef3c7', color: '#b45309', fontWeight: '800', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                            <i className="fa-solid fa-clock"></i> Chờ Admin duyệt
+                          </span>
+                        )}
+                        {curriculumPreview.course?.status === 'PUBLISHED' && (
+                          <span style={{ padding: '4px 10px', borderRadius: '6px', backgroundColor: '#dcfce7', color: '#15803d', fontWeight: '800', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                            <i className="fa-solid fa-check"></i> Đã xuất bản
+                          </span>
+                        )}
+                        {curriculumPreview.course?.status === 'REJECTED' && (
+                          <span style={{ padding: '4px 10px', borderRadius: '6px', backgroundColor: '#fee2e2', color: '#b91c1c', fontWeight: '800', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                            <i className="fa-solid fa-ban"></i> Bị từ chối
+                          </span>
+                        )}
                       </div>
                     </div>
 
-                    {/* Chips Thẩm định viên đã chọn */}
-                    {courseForm.co_reviewer_ids.length > 0 && (
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', padding: '6px 8px', backgroundColor: '#fff1f2', borderRadius: '6px', border: '1px dashed #fda4af' }}>
-                        <span style={{ fontSize: '0.72rem', fontWeight: '700', color: '#be123c', alignSelf: 'center', marginRight: '4px' }}>
-                          Đã thêm ({courseForm.co_reviewer_ids.length}):
-                        </span>
-                        {courseForm.co_reviewer_ids.map((id) => {
-                          const r = reviewerUsers.find((u) => u.id === id);
-                          if (!r) return null;
-                          return (
-                            <span
-                              key={id}
-                              style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '5px',
-                                padding: '3px 8px',
-                                borderRadius: '12px',
-                                backgroundColor: '#e11d48',
-                                color: '#ffffff',
-                                fontSize: '0.74rem',
-                                fontWeight: '600',
-                              }}
-                            >
-                              <span>{r.full_name || r.email}</span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setCourseForm({
-                                    ...courseForm,
-                                    co_reviewer_ids: courseForm.co_reviewer_ids.filter((rid) => rid !== id),
-                                  });
-                                }}
-                                style={{
-                                  background: 'none',
-                                  border: 'none',
-                                  color: '#fff',
-                                  cursor: 'pointer',
-                                  padding: 0,
-                                  fontSize: '0.75rem',
-                                  lineHeight: 1,
-                                }}
-                                title="Xóa khỏi hội đồng"
-                              >
-                                ✕
-                              </button>
-                            </span>
-                          );
-                        })}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '12px', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                      <div>
+                        <i className="fa-solid fa-user-tie" style={{ color: '#0284c7', marginRight: '6px' }}></i>
+                        Giảng viên biên soạn: <strong style={{ color: 'var(--text-main)' }}>{curriculumPreview.course?.teacher?.full_name || curriculumPreview.course?.teacher_name || 'Chưa cập nhật'}</strong>
+                      </div>
+                      <div>
+                        <i className="fa-solid fa-layer-group" style={{ color: '#8b5cf6', marginRight: '6px' }}></i>
+                        Quy mô: <strong>{curriculumPreview.chapters?.length || 0} chương</strong>, <strong>{curriculumPreview.chapters?.reduce((acc, ch) => acc + (ch.lessons?.length || 0), 0) || 0} bài học</strong>
+                      </div>
+                      <div>
+                        <i className="fa-solid fa-tag" style={{ color: '#10b981', marginRight: '6px' }}></i>
+                        Học phí: <strong style={{ color: parseFloat(curriculumPreview.course?.price) > 0 ? '#dc2626' : '#15803d' }}>
+                          {parseFloat(curriculumPreview.course?.price) > 0 ? `${parseFloat(curriculumPreview.course?.price).toLocaleString('vi-VN')} đ` : 'Miễn phí'}
+                        </strong>
+                      </div>
+                    </div>
+
+                    {curriculumPreview.course?.description && (
+                      <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px dashed var(--border-color)', fontSize: '0.84rem', color: 'var(--text-main)', lineHeight: '1.5' }}>
+                        <strong>Mô tả khóa học:</strong> {curriculumPreview.course.description}
                       </div>
                     )}
+                  </div>
 
-                    {/* Checkboxes Thẩm định viên */}
-                    <div style={{ maxHeight: '180px', overflowY: 'auto', padding: '5px', border: '1px solid var(--border-color)', borderRadius: '6px', backgroundColor: 'var(--bg-subtle)', display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                      {reviewerUsers.map((r) => {
-                        const isMainReviewer = r.id === courseForm.assigned_reviewer_id;
-                        const isChecked = courseForm.co_reviewer_ids.includes(r.id);
+                  {/* Syllabus / Chapters breakdown */}
+                  <div>
+                    <h4 style={{ fontSize: '1rem', fontWeight: '800', color: 'var(--text-main)', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <i className="fa-solid fa-list-check" style={{ color: '#0284c7' }}></i>
+                      Danh Sách Chương & Bài Học Chi Tiết ({curriculumPreview.chapters?.length || 0} chương):
+                    </h4>
 
-                        return (
-                          <div
-                            key={r.id}
-                            onClick={() => {
-                              if (isMainReviewer) return;
-                              const newIds = isChecked
-                                ? courseForm.co_reviewer_ids.filter((id) => id !== r.id)
-                                : [...courseForm.co_reviewer_ids, r.id];
-                              setCourseForm({ ...courseForm, co_reviewer_ids: newIds });
-                            }}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'space-between',
-                              padding: '7px 10px',
-                              borderRadius: '6px',
-                              backgroundColor: isMainReviewer ? '#f8fafc' : isChecked ? '#fff1f2' : 'var(--bg-surface)',
-                              border: isMainReviewer ? '1px dashed #cbd5e1' : isChecked ? '1px solid #fda4af' : '1px solid var(--border-color)',
-                              cursor: isMainReviewer ? 'not-allowed' : 'pointer',
-                              opacity: isMainReviewer ? 0.65 : 1,
-                            }}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                              <input
-                                type="checkbox"
-                                disabled={isMainReviewer}
-                                checked={isChecked || isMainReviewer}
-                                onChange={() => {}}
-                                style={{ cursor: isMainReviewer ? 'not-allowed' : 'pointer' }}
-                              />
+                    {(!curriculumPreview.chapters || curriculumPreview.chapters.length === 0) ? (
+                      <div style={{ textAlign: 'center', padding: '30px', backgroundColor: 'var(--bg-subtle)', borderRadius: '8px', color: 'var(--text-muted)' }}>
+                        <i className="fa-solid fa-folder-open" style={{ fontSize: '1.8rem', marginBottom: '8px' }}></i>
+                        <div>Giáo trình khóa học này hiện chưa có bài học nào được thêm.</div>
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                        {curriculumPreview.chapters.map((chap, cIdx) => (
+                          <div key={chap.id || cIdx} style={{ border: '1px solid var(--border-color)', borderRadius: '10px', overflow: 'hidden', backgroundColor: 'var(--bg-surface)' }}>
+                            <div style={{ padding: '12px 16px', backgroundColor: 'var(--bg-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontWeight: '700', fontSize: '0.9rem', color: 'var(--text-main)' }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <div
-                                  style={{
-                                    width: '26px',
-                                    height: '26px',
-                                    borderRadius: '50%',
-                                    backgroundColor: '#e11d48',
-                                    color: '#fff',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    fontSize: '0.75rem',
-                                    fontWeight: '700',
-                                  }}
-                                >
-                                  {(r.full_name || r.email || 'R').charAt(0).toUpperCase()}
-                                </div>
-                                <div>
-                                  <div style={{ fontSize: '0.82rem', fontWeight: '700', color: 'var(--text-main)' }}>
-                                    {r.full_name || r.email}
-                                  </div>
-                                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>
-                                    {r.email}
-                                  </div>
-                                </div>
+                                <span style={{ width: '24px', height: '24px', borderRadius: '50%', backgroundColor: '#0284c7', color: 'white', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.75rem', fontWeight: '800' }}>
+                                  {cIdx + 1}
+                                </span>
+                                <span>{chap.title}</span>
                               </div>
-                            </div>
-                            {isMainReviewer && (
-                              <span style={{ fontSize: '0.72rem', fontWeight: '700', color: '#be123c', backgroundColor: '#ffe4e6', padding: '2px 6px', borderRadius: '4px' }}>
-                                Thẩm định chính
+                              <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                                {chap.lessons?.length || 0} bài học
                               </span>
+                            </div>
+
+                            {/* Lessons List */}
+                            {chap.lessons && chap.lessons.length > 0 ? (
+                              <div style={{ padding: '8px 16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                {chap.lessons.map((lesson, lIdx) => (
+                                  <div key={lesson.id || lIdx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', borderRadius: '6px', backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border-color)', fontSize: '0.84rem' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                                      <i className={lesson.lesson_type === 'QUIZ' ? 'fa-solid fa-circle-question' : lesson.lesson_type === 'VIDEO' ? 'fa-solid fa-play' : 'fa-solid fa-file-lines'} style={{ color: '#0284c7', fontSize: '0.85rem' }}></i>
+                                      <span style={{ fontWeight: '600', color: 'var(--text-main)' }}>Bài {lIdx + 1}: {lesson.title}</span>
+                                    </div>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                                      {lesson.duration && (
+                                        <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                                          <i className="fa-regular fa-clock" style={{ marginRight: '3px' }}></i>{lesson.duration} phút
+                                        </span>
+                                      )}
+                                      <span style={{ fontSize: '0.72rem', padding: '2px 6px', borderRadius: '4px', backgroundColor: '#eef2ff', color: '#4f46e5', fontWeight: '700' }}>
+                                        {lesson.lesson_type || 'BÀI HỌC'}
+                                      </span>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <div style={{ padding: '12px 16px', fontSize: '0.8rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>
+                                Chương này chưa có bài học.
+                              </div>
                             )}
                           </div>
-                        );
-                      })}
-                      {reviewerUsers.length === 0 && (
-                        <div style={{ textAlign: 'center', padding: '12px', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                          Chưa có tài khoản Thẩm định viên (Reviewer) nào trong hệ thống.
-                        </div>
-                      )}
-                    </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+                </>
+              )}
+            </div>
 
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
-                <button
-                  type="button"
-                  className="btn-outline"
-                  onClick={() => setShowCourseModal(false)}
-                  disabled={courseForm.isSubmitting}
-                >
-                  Hủy
-                </button>
-                <button
-                  type="submit"
-                  className="btn-primary"
-                  style={{ backgroundColor: '#e11d48', border: 'none' }}
-                  disabled={courseForm.isSubmitting}
-                >
-                  <i className="fa-solid fa-check" style={{ marginRight: '4px' }}></i>
-                  {courseForm.isSubmitting ? 'Đang lưu...' : 'Lưu Phân Công Thẩm Định'}
-                </button>
-              </div>
-            </form>
+            {/* Footer with Approve / Reject action buttons */}
+            <div style={{ padding: '16px 24px', borderTop: '1px solid var(--border-color)', backgroundColor: 'var(--bg-subtle)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+              <button
+                type="button"
+                className="btn-outline"
+                onClick={() => setCurriculumPreview(null)}
+              >
+                Đóng
+              </button>
+
+              {curriculumPreview.course && (
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                  <button
+                    type="button"
+                    onClick={() => handleRejectFromPreview(curriculumPreview.course)}
+                    style={{
+                      padding: '8px 16px',
+                      backgroundColor: '#fff',
+                      color: '#dc2626',
+                      border: '1.5px solid #fca5a5',
+                      borderRadius: '6px',
+                      fontSize: '0.85rem',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                    }}
+                  >
+                    <i className="fa-solid fa-ban"></i>
+                    Yêu cầu chỉnh sửa / Từ chối
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleApproveFromPreview(curriculumPreview.course)}
+                    style={{
+                      padding: '8px 18px',
+                      backgroundColor: '#16a34a',
+                      color: '#fff',
+                      border: 'none',
+                      borderRadius: '6px',
+                      fontSize: '0.85rem',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                    }}
+                  >
+                    <i className="fa-solid fa-check"></i>
+                    Phê duyệt & Xuất bản khóa học
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

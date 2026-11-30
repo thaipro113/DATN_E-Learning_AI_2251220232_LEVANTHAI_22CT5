@@ -27,6 +27,57 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
   const [isLoading, setIsLoading] = useState(true);
   const [toastMsg, setToastMsg] = useState(null);
 
+  // Đánh giá và nhận xét khóa học từ học viên (Course Reviews)
+  const [courseReviewsData, setCourseReviewsData] = useState({
+    average_rating: 5.0,
+    total_reviews: 0,
+    star_breakdown: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 },
+    user_review: null,
+    reviews: [],
+  });
+  const [studentRating, setStudentRating] = useState(5);
+  const [studentComment, setStudentComment] = useState('');
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+  const [reviewMsg, setReviewMsg] = useState(null);
+
+  const fetchCourseReviews = async (courseId) => {
+    if (!courseId) return;
+    try {
+      const res = await courseAPI.getCourseReviews(courseId);
+      const data = res.data?.data || res.data;
+      if (data) {
+        setCourseReviewsData(data);
+        if (data.user_review) {
+          setStudentRating(data.user_review.rating);
+          setStudentComment(data.user_review.comment || '');
+        }
+      }
+    } catch (e) {
+      console.warn('Could not load course reviews:', e);
+    }
+  };
+
+  const handleStudentSubmitReview = async (e) => {
+    e.preventDefault();
+    const courseId = selectedCourse?.id || courseDetail?.id;
+    if (!courseId) return;
+    setIsSubmittingReview(true);
+    setReviewMsg(null);
+    try {
+      await courseAPI.submitCourseReview(courseId, {
+        rating: studentRating,
+        comment: studentComment,
+      });
+      setReviewMsg({ type: 'success', text: '✓ Cảm ơn bạn đã gửi đánh giá cho khóa học!' });
+      fetchCourseReviews(courseId);
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Không thể gửi đánh giá. Vui lòng thử lại.';
+      setReviewMsg({ type: 'error', text: msg });
+    } finally {
+      setIsSubmittingReview(false);
+    }
+  };
+
   // Quản lý Đề thi thực tế từ CSDL (gắn theo Khóa học, Chương học, Bài học)
   const [courseQuizzes, setCourseQuizzes] = useState([]);
   const [studentAttempts, setStudentAttempts] = useState([]);
@@ -303,6 +354,7 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
       if (courseData) {
         setCourseDetail(courseData);
         fetchCourseQuizzes(courseData.id);
+        fetchCourseReviews(courseData.id);
         const chapters = courseData.chapters || [];
         if (chapters.length > 0) {
           setActiveChapter(chapters[0]);
@@ -695,8 +747,8 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
       )}
 
       {/* Page Header */}
-      <div className="page-header-box" style={{ flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
-        <div style={{ flex: 1, minWidth: '280px' }}>
+      <div className="page-header-box my-learning-header" style={{ flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
+        <div className="my-learning-header-title-box">
           <h2 className="page-title" style={{ margin: 0 }}>
             <i className="fa-solid fa-circle-play" style={{ color: '#7c3aed' }}></i>
             <span>PHÒNG HỌC TRỰC TUYẾN & TIẾN ĐỘ BÀI GIẢNG</span>
@@ -734,7 +786,7 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+        <div className="my-learning-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
           {/* Avatar & Tên Giảng viên phụ trách */}
           {courseTeacher && (
             <div
@@ -844,7 +896,8 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
                   key={`yt-player-${activeLesson.id}-${activeLesson.video_url}`}
                   src={getYouTubeEmbedUrl(activeLesson.video_url)}
                   title={activeLesson.title || 'Lesson Video'}
-                  style={{ width: '100%', height: '440px', border: 'none', display: 'block' }}
+                  className="lesson-video-iframe"
+                  style={{ width: '100%', border: 'none', display: 'block' }}
                   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                   allowFullScreen
                 />
@@ -855,7 +908,8 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
                   controls
                   controlsList="nodownload"
                   playsInline
-                  style={{ width: '100%', height: '440px', objectFit: 'contain', display: 'block', backgroundColor: '#000' }}
+                  className="lesson-video-player"
+                  style={{ width: '100%', objectFit: 'contain', display: 'block', backgroundColor: '#000' }}
                 />
               )
             ) : (
@@ -873,6 +927,7 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
 
           {/* Current Lesson Bar with Controls */}
           <div
+            className="current-lesson-control-bar"
             style={{
               padding: '16px 20px',
               backgroundColor: 'var(--bg-surface)',
@@ -888,7 +943,7 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
               boxShadow: 'var(--shadow-sm)',
             }}
           >
-            <div>
+            <div className="current-lesson-title-wrap">
               <span style={{ fontSize: '0.75rem', fontWeight: '800', color: '#0284c7', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                 {activeChapter ? `${activeChapter.title} · ` : ''}BÀI GIẢNG HIỆN TẠI
               </span>
@@ -897,7 +952,7 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
               </h3>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <div className="lesson-action-btn-group" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <button
                 className="btn-outline"
                 onClick={() => handleNavigateLesson(-1)}
@@ -998,6 +1053,13 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
             >
               <i className="fa-solid fa-layer-group"></i>
               <span>Từ vựng Flashcards ({courseFlashcards.length})</span>
+            </button>
+            <button
+              className={`tab-pill-btn ${activeTab === 'reviews' ? 'active' : ''}`}
+              onClick={() => setActiveTab('reviews')}
+            >
+              <i className="fa-solid fa-star" style={{ color: activeTab === 'reviews' ? '#f59e0b' : undefined }}></i>
+              <span>Đánh giá khóa học (★ {(Number(courseReviewsData.average_rating) || 5.0).toFixed(1)})</span>
             </button>
           </div>
 
@@ -2199,6 +2261,225 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {activeTab === 'reviews' && (
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
+                  <div>
+                    <h4 style={{ fontSize: '1.05rem', fontWeight: '800', color: 'var(--text-main)', margin: '0 0 4px 0', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <i className="fa-solid fa-star" style={{ color: '#f59e0b' }}></i>
+                      ĐÁNH GIÁ & GÓP Ý CHO KHÓA HỌC
+                    </h4>
+                    <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: 0 }}>
+                      Ý kiến đánh giá thực tế của bạn sẽ giúp giảng viên nâng cao chất lượng bài giảng và hỗ trợ học viên khác lựa chọn.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Thông báo kết quả gửi review */}
+                {reviewMsg && (
+                  <div
+                    style={{
+                      padding: '10px 16px',
+                      borderRadius: '8px',
+                      marginBottom: '16px',
+                      fontSize: '0.85rem',
+                      fontWeight: '700',
+                      backgroundColor: reviewMsg.type === 'success' ? '#dcfce7' : '#fee2e2',
+                      color: reviewMsg.type === 'success' ? '#15803d' : '#b91c1c',
+                    }}
+                  >
+                    {reviewMsg.text}
+                  </div>
+                )}
+
+                {/* Score Summary Box */}
+                <div style={{ display: 'grid', gridTemplateColumns: '130px 1fr', gap: '20px', alignItems: 'center', padding: '18px 24px', backgroundColor: 'var(--bg-subtle)', borderRadius: '12px', border: '1px solid var(--border-color)', marginBottom: '20px' }}>
+                  <div style={{ textAlign: 'center' }}>
+                    <div style={{ fontSize: '2.6rem', fontWeight: '900', color: 'var(--text-main)', lineHeight: '1' }}>
+                      {(Number(courseReviewsData.average_rating) || 5.0).toFixed(1)}
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'center', gap: '3px', color: '#f59e0b', fontSize: '0.9rem', margin: '8px 0 4px 0' }}>
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <i
+                          key={star}
+                          className={
+                            (courseReviewsData.average_rating || 5.0) >= star
+                              ? 'fa-solid fa-star'
+                              : (courseReviewsData.average_rating || 5.0) >= star - 0.5
+                              ? 'fa-solid fa-star-half-stroke'
+                              : 'fa-regular fa-star'
+                          }
+                        ></i>
+                      ))}
+                    </div>
+                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                      {courseReviewsData.total_reviews} lượt đánh giá
+                    </div>
+                  </div>
+
+                  {/* Star breakdown bars */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                    {[5, 4, 3, 2, 1].map((s) => {
+                      const count = courseReviewsData.star_breakdown?.[s] || 0;
+                      const pct = courseReviewsData.total_reviews > 0 ? Math.round((count / courseReviewsData.total_reviews) * 100) : (s === 5 ? 100 : 0);
+                      return (
+                        <div key={s} style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                          <span style={{ width: '32px', textAlign: 'right', fontWeight: '700' }}>{s} ★</span>
+                          <div style={{ flex: 1, height: '7px', backgroundColor: '#e2e8f0', borderRadius: '99px', overflow: 'hidden' }}>
+                            <div style={{ width: `${pct}%`, height: '100%', backgroundColor: '#f59e0b', borderRadius: '99px' }} />
+                          </div>
+                          <span style={{ width: '32px', textAlign: 'left', fontWeight: '600' }}>{count}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Form đánh giá của học viên */}
+                <form
+                  onSubmit={handleStudentSubmitReview}
+                  style={{
+                    padding: '18px 20px',
+                    borderRadius: '10px',
+                    backgroundColor: 'var(--bg-subtle)',
+                    border: '1.5px solid #fed7aa',
+                    marginBottom: '24px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '12px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '10px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <span style={{ fontSize: '0.88rem', fontWeight: '800', color: '#9a3412' }}>
+                        {courseReviewsData.user_review ? 'Đánh giá của bạn:' : 'Gửi đánh giá của bạn:'}
+                      </span>
+                      <div style={{ display: 'flex', gap: '4px' }}>
+                        {[1, 2, 3, 4, 5].map((star) => (
+                          <button
+                            key={star}
+                            type="button"
+                            onClick={() => setStudentRating(star)}
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              fontSize: '1.5rem',
+                              cursor: 'pointer',
+                              color: star <= studentRating ? '#f59e0b' : '#cbd5e1',
+                              padding: '2px',
+                              transition: 'transform 0.1s',
+                            }}
+                          >
+                            ★
+                          </button>
+                        ))}
+                      </div>
+                      <span style={{ fontWeight: '800', color: '#ea580c', fontSize: '0.95rem' }}>
+                        {studentRating} / 5 sao
+                      </span>
+                    </div>
+
+                    <button
+                      type="submit"
+                      className="btn-primary"
+                      disabled={isSubmittingReview}
+                      style={{ padding: '8px 20px', fontSize: '0.84rem', backgroundColor: '#ea580c', border: 'none' }}
+                    >
+                      <i className="fa-solid fa-paper-plane" style={{ marginRight: '6px' }}></i>
+                      {isSubmittingReview ? 'Đang lưu...' : (courseReviewsData.user_review ? 'Cập nhật nhận xét' : 'Gửi đánh giá')}
+                    </button>
+                  </div>
+
+                  <textarea
+                    rows={3}
+                    placeholder="Viết vài dòng chia sẻ về chất lượng bài giảng, độ hữu ích của giáo trình, hoặc góp ý cho thầy cô..."
+                    value={studentComment}
+                    onChange={(e) => setStudentComment(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '10px 14px',
+                      borderRadius: '8px',
+                      border: '1px solid var(--border-color)',
+                      fontSize: '0.88rem',
+                      boxSizing: 'border-box',
+                      backgroundColor: 'var(--bg-surface)',
+                      color: 'var(--text-main)',
+                    }}
+                  />
+                </form>
+
+                {/* Danh sách nhận xét từ các học viên khác */}
+                <div>
+                  <h5 style={{ fontSize: '0.95rem', fontWeight: '800', color: 'var(--text-main)', marginBottom: '14px' }}>
+                    Tất Cả Đánh Giá Từ Học Viên ({courseReviewsData.reviews?.length || 0}):
+                  </h5>
+
+                  {(!courseReviewsData.reviews || courseReviewsData.reviews.length === 0) ? (
+                    <div style={{ textAlign: 'center', padding: '30px', color: 'var(--text-muted)', fontSize: '0.88rem', backgroundColor: 'var(--bg-subtle)', borderRadius: '8px' }}>
+                      <i className="fa-regular fa-comment-dots" style={{ fontSize: '1.8rem', marginBottom: '8px', display: 'block', color: '#94a3b8' }}></i>
+                      Khóa học hiện chưa có nhận xét nào. Hãy gửi đánh giá đầu tiên nhé!
+                    </div>
+                  ) : (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                      {courseReviewsData.reviews.map((rev) => (
+                        <div
+                          key={rev.id}
+                          style={{
+                            padding: '14px 18px',
+                            borderRadius: '10px',
+                            backgroundColor: 'var(--bg-subtle)',
+                            border: '1px solid var(--border-color)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '6px',
+                          }}
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                              <div
+                                style={{
+                                  width: '32px',
+                                  height: '32px',
+                                  borderRadius: '50%',
+                                  backgroundColor: '#e0f2fe',
+                                  color: '#0284c7',
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  fontWeight: '800',
+                                  fontSize: '0.82rem',
+                                }}
+                              >
+                                {rev.user_name ? rev.user_name.charAt(0).toUpperCase() : 'U'}
+                              </div>
+                              <span style={{ fontWeight: '700', fontSize: '0.88rem', color: 'var(--text-main)' }}>
+                                {rev.user_name || rev.user_email || 'Học viên'}
+                              </span>
+                            </div>
+                            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
+                              {rev.created_at ? new Date(rev.created_at).toLocaleDateString('vi-VN') : ''}
+                            </span>
+                          </div>
+
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '3px', color: '#f59e0b', fontSize: '0.8rem', marginTop: '2px' }}>
+                            {[1, 2, 3, 4, 5].map((st) => (
+                              <i key={st} className={st <= rev.rating ? 'fa-solid fa-star' : 'fa-regular fa-star'}></i>
+                            ))}
+                          </div>
+
+                          {rev.comment && (
+                            <p style={{ margin: '6px 0 0 0', fontSize: '0.86rem', color: 'var(--text-secondary)', lineHeight: '1.6' }}>
+                              {rev.comment}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>

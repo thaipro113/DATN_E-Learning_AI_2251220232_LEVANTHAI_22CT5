@@ -67,6 +67,16 @@
   box-sizing: border-box;
 }
 
+html, body {
+  overflow-x: hidden;
+  max-width: 100vw;
+}
+
+#root, .main-layout {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
 body {
   font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background:
@@ -3508,6 +3518,102 @@ textarea {
   align-items: center;
 }
 
+.floating-items-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.floating-toggle-btn {
+  display: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: none;
+  background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
+  color: #ffffff;
+  font-size: 1.2rem;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(2, 132, 199, 0.4);
+  transition: all 0.25s ease;
+  position: relative;
+}
+
+.floating-toggle-btn .toggle-icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.floating-contact-stack.is-open .floating-toggle-btn {
+  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+  box-shadow: 0 4px 16px rgba(239, 68, 68, 0.4);
+}
+
+.floating-contact-stack.is-open .floating-toggle-btn .toggle-icon-wrap {
+  transform: rotate(90deg);
+}
+
+/* Mobile responsive rules for Floating Contact Stack */
+@media (max-width: 768px) {
+  .floating-contact-stack {
+    bottom: 74px;
+    right: 14px;
+    z-index: 99;
+  }
+
+  .floating-toggle-btn {
+    display: flex;
+    width: 46px;
+    height: 46px;
+    font-size: 1.15rem;
+  }
+
+  /* Pulse animation khi đang thu gọn để học viên dễ nhận biết có nút hỗ trợ */
+  .floating-contact-stack.is-collapsed .floating-toggle-btn {
+    animation: contactFabPulse 2.5s infinite ease-in-out;
+  }
+
+  .floating-contact-stack.is-collapsed .floating-items-group {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(16px) scale(0.85);
+    height: 0;
+    margin-bottom: 0;
+    overflow: hidden;
+  }
+
+  .floating-contact-stack.is-open .floating-items-group {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translateY(0) scale(1);
+    height: auto;
+    margin-bottom: 8px;
+  }
+
+  .floating-btn {
+    width: 42px;
+    height: 42px;
+  }
+}
+
+@keyframes contactFabPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(2, 132, 199, 0.6);
+  }
+  70% {
+    box-shadow: 0 0 0 10px rgba(2, 132, 199, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(2, 132, 199, 0);
+  }
+}
+
 .floating-btn {
   width: 48px;
   height: 48px;
@@ -3718,8 +3824,10 @@ textarea {
 /* MOBILE RESPONSIVE RULES (max-width: 640px) */
 @media (max-width: 640px) {
   .main-content {
-    width: calc(100% - 28px);
-    padding: 16px 0 60px 0;
+    width: calc(100% - 24px);
+    max-width: 100vw;
+    padding: 16px 0 95px 0;
+    box-sizing: border-box;
   }
 
   .header-inner {
@@ -4825,6 +4933,322 @@ textarea {
 .quick-hub-item:hover {
   transform: translateX(4px);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+/* ==========================================================================
+   MOBILE RESPONSIVE ENHANCEMENTS: AI COMMUNICATION, COURSES, LEARNING
+   ========================================================================== */
+
+/* 1. GIAO TIẾP AI (AI COMMUNICATION VIEW) */
+.ai-coach-mobile-tab-bar {
+  display: none;
+}
+
+.ai-communication-layout {
+  display: grid;
+  grid-template-columns: 360px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+@media (max-width: 1024px) {
+  .ai-coach-mobile-tab-bar {
+    display: flex;
+    gap: 8px;
+    padding: 6px;
+    background-color: #ffffff;
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    margin-bottom: 14px;
+    width: 100%;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  }
+
+  .ai-mobile-tab-btn {
+    flex: 1;
+    padding: 9px 8px;
+    border-radius: 10px;
+    border: none;
+    background: transparent;
+    color: #64748b;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+  }
+
+  .ai-mobile-tab-btn.active {
+    background: #0284c7;
+    color: #ffffff;
+    box-shadow: 0 2px 8px rgba(2, 132, 199, 0.3);
+  }
+
+  .ai-communication-layout {
+    display: block !important;
+  }
+
+  .ai-comm-sidebar.mobile-hidden,
+  .ai-comm-chat-room.mobile-hidden,
+  .ai-comm-scenario-card.mobile-hidden,
+  .ai-comm-history-card.mobile-hidden {
+    display: none !important;
+  }
+
+  .ai-comm-sidebar.mobile-visible,
+  .ai-comm-chat-room.mobile-visible {
+    display: flex !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 560px;
+  }
+
+  .ai-mobile-switch-topic-btn {
+    display: inline-flex !important;
+  }
+
+  .ai-communication-header-box {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 12px !important;
+    padding: 18px 18px !important;
+  }
+
+  .ai-communication-header-box .level-pills-wrap {
+    width: 100% !important;
+    justify-content: space-between !important;
+    overflow-x: auto !important;
+  }
+}
+
+/* 2. DANH MỤC KHÓA HỌC (COURSE CATALOG VIEW) */
+.course-search-input-wrap {
+  position: relative;
+  width: 280px;
+  max-width: 100%;
+}
+
+.course-catalog-tabs-wrap {
+  display: flex;
+  gap: 10px;
+  padding: 6px;
+  background-color: #ffffff;
+  border-radius: 16px;
+  border: 1px solid var(--border-color);
+  width: fit-content;
+  max-width: 100%;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);
+  box-sizing: border-box;
+}
+
+@media (max-width: 992px) {
+  .page-header-box {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    padding: 16px 14px !important;
+    gap: 14px !important;
+  }
+
+  .page-header-box > div {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .page-header-box .page-title {
+    font-size: 1.15rem !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    line-height: 1.35 !important;
+  }
+
+  .page-header-box .page-subtitle {
+    font-size: 0.82rem !important;
+  }
+
+  .course-search-input-wrap,
+  .course-header-actions {
+    width: 100% !important;
+  }
+
+  .course-catalog-tabs-wrap {
+    width: 100% !important;
+    overflow-x: auto !important;
+    white-space: nowrap !important;
+    padding: 6px 8px !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    box-sizing: border-box !important;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+  }
+
+  .course-catalog-tabs-wrap::-webkit-scrollbar {
+    display: none;
+  }
+
+  .course-catalog-tabs-wrap button {
+    flex-shrink: 0 !important;
+    white-space: nowrap !important;
+    padding: 8px 14px !important;
+    font-size: 0.82rem !important;
+  }
+
+  .course-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (min-width: 641px) and (max-width: 992px) {
+  .course-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .course-card-footer {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+  }
+
+  .course-card-actions-wrap {
+    width: 100% !important;
+    display: flex !important;
+    gap: 8px !important;
+  }
+
+  .course-card-actions-wrap button {
+    flex: 1 !important;
+    justify-content: center !important;
+    padding: 8px 10px !important;
+    font-size: 0.82rem !important;
+  }
+}
+
+/* 3. BÀI HỌC (MY LEARNING VIEW) */
+.lesson-video-iframe,
+.lesson-video-player {
+  width: 100%;
+  height: 440px;
+  display: block;
+}
+
+@media (max-width: 992px) {
+  .my-learning-header {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 12px !important;
+  }
+
+  .my-learning-header-title-box,
+  .my-learning-header-actions {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .my-learning-header-actions {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  .my-learning-header-actions button {
+    flex: 1 !important;
+    min-width: 140px !important;
+    justify-content: center !important;
+  }
+
+  .curriculum-sidebar-box {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+}
+
+@media (max-width: 768px) {
+  .lesson-video-iframe,
+  .lesson-video-player {
+    height: auto !important;
+    aspect-ratio: 16 / 9 !important;
+    min-height: 190px !important;
+    max-height: 250px !important;
+  }
+
+  .current-lesson-control-bar {
+    padding: 14px 12px !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 12px !important;
+  }
+
+  .current-lesson-title-wrap {
+    width: 100% !important;
+  }
+
+  .current-lesson-title-wrap h3 {
+    font-size: 1.05rem !important;
+    line-height: 1.35 !important;
+    word-break: break-word !important;
+  }
+
+  .lesson-action-btn-group {
+    width: 100% !important;
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 8px !important;
+  }
+
+  .lesson-action-btn-group button {
+    width: 100% !important;
+    min-width: 0 !important;
+    justify-content: center !important;
+    padding: 9px 6px !important;
+    font-size: 0.78rem !important;
+    font-weight: 700 !important;
+    white-space: nowrap !important;
+  }
+
+  .lesson-action-btn-group button span {
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+  }
+
+  .tab-control-pills {
+    display: flex !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: auto !important;
+    white-space: nowrap !important;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 5px 6px !important;
+    border-radius: 12px !important;
+    gap: 6px !important;
+    box-sizing: border-box !important;
+  }
+
+  .tab-control-pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tab-pill-btn {
+    flex-shrink: 0 !important;
+    white-space: nowrap !important;
+    padding: 7px 12px !important;
+    font-size: 0.8rem !important;
+  }
+
+  .learning-tab-content {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+    overflow-x: hidden !important;
+  }
 }
 
 /* ==========================================================================

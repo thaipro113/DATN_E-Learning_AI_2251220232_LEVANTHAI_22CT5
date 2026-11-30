@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import logoImg from './assets/Logo_TL_English.png';
 import Header from './components/Header';
 import HeroBanner from './components/HeroBanner';
 import StudentBentoDashboard from './components/StudentBentoDashboard';
@@ -380,10 +381,10 @@ export default function App() {
     courses: 'Danh mục Khóa học',
     learning: 'Đang học',
     quizzes: 'Luyện Đề Thi',
-    speaking: 'Phòng Luyện Nói & Phát Âm AI',
-    ai_speaking: 'Phòng Luyện Nói & Phát Âm AI',
-    path: 'Phòng Luyện Nói & Phát Âm AI',
-    skills: 'Phòng Luyện Nói & Phát Âm AI',
+    speaking: 'Phòng Luyện Phát Âm',
+    ai_speaking: 'Phòng Luyện Phát Âm',
+    path: 'Phòng Luyện Phát Âm',
+    skills: 'Phòng Luyện Phát Âm',
     ai_roadmap: 'Lộ Trình Cá Nhân Hóa AI',
     roadmap: 'Lộ Trình Cá Nhân Hóa AI',
     flashcards: 'Flashcards Từ Vựng',
@@ -441,86 +442,328 @@ export default function App() {
       />
 
       <div className={`mobile-drawer ${isMobileDrawerOpen ? 'open' : ''}`}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px', flex: 1 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <div
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', flex: 1, overflowY: 'auto' }}>
+          {/* Drawer Top Header with Logo */}
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', paddingBottom: '12px', borderBottom: '1px solid #f1f5f9' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <img
+                src={logoImg}
+                alt="TL-ENGLISH Logo"
                 style={{
-                  width: '32px',
-                  height: '32px',
-                  borderRadius: '8px',
-                  backgroundColor: '#ffedd5',
-                  color: '#ea580c',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontSize: '1rem',
+                  height: '38px',
+                  width: 'auto',
+                  objectFit: 'contain',
+                  borderRadius: '6px',
                 }}
-              >
-                <i className="fa-solid fa-graduation-cap"></i>
+              />
+              <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.1 }}>
+                <span style={{ fontSize: '1.05rem', fontWeight: '900', color: '#0f172a', letterSpacing: '-0.02em' }}>
+                  TL-<span style={{ color: '#0284c7' }}>ENGLISH</span>
+                </span>
+                <span style={{ fontSize: '0.58rem', fontWeight: '800', color: '#64748b', letterSpacing: '0.5px' }}>
+                  LEARN SMARTER
+                </span>
               </div>
-              <strong style={{ fontSize: '1rem', color: 'var(--text-main)' }}>TL-ENGLISH</strong>
             </div>
 
             <button
               onClick={() => setIsMobileDrawerOpen(false)}
-              style={{ fontSize: '1.2rem', color: 'var(--text-muted)', padding: '4px', cursor: 'pointer' }}
+              style={{
+                width: '32px',
+                height: '32px',
+                borderRadius: '8px',
+                border: 'none',
+                background: '#f1f5f9',
+                color: '#64748b',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                fontSize: '1rem',
+              }}
+              title="Đóng menu"
             >
               <i className="fa-solid fa-xmark"></i>
             </button>
           </div>
 
-          {/* Mobile Links - Clean Text Only */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <button className={`nav-link ${currentTab === 'dashboard' ? 'active' : ''}`} onClick={() => handleSelectTab('dashboard')}>
-              <span>Tổng quan</span>
-            </button>
-            <button className={`nav-link ${currentTab === 'courses' ? 'active' : ''}`} onClick={() => handleSelectTab('courses')}>
-              <span>Khóa học</span>
-            </button>
+          {/* User Profile Card inside Drawer (if logged in) */}
+          {isLoggedIn && user && (
+            <div
+              style={{
+                background: 'linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%)',
+                padding: '12px 14px',
+                borderRadius: '12px',
+                border: '1px solid #bae6fd',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '10px',
+              }}
+            >
+              <div
+                style={{
+                  width: '42px',
+                  height: '42px',
+                  borderRadius: '50%',
+                  backgroundColor: '#0284c7',
+                  color: 'white',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontWeight: '800',
+                  fontSize: '1rem',
+                  overflow: 'hidden',
+                  flexShrink: 0,
+                  boxShadow: '0 2px 6px rgba(2, 132, 199, 0.3)',
+                }}
+              >
+                {user.avatar_url ? (
+                  <img src={user.avatar_url} alt="Avatar" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                ) : (
+                  user.full_name ? user.full_name.charAt(0).toUpperCase() : 'U'
+                )}
+              </div>
+              <div style={{ overflow: 'hidden' }}>
+                <div style={{ fontWeight: '800', fontSize: '0.92rem', color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {user.full_name}
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px' }}>
+                  <span
+                    style={{
+                      fontSize: '0.66rem',
+                      fontWeight: '800',
+                      padding: '1px 6px',
+                      borderRadius: '4px',
+                      backgroundColor: user.role === 'ADMIN' ? '#fee2e2' : user.role === 'TEACHER' ? '#e0f2fe' : user.role === 'REVIEWER' ? '#fef3c7' : '#ecfdf5',
+                      color: user.role === 'ADMIN' ? '#b91c1c' : user.role === 'TEACHER' ? '#0369a1' : user.role === 'REVIEWER' ? '#b45309' : '#047857',
+                    }}
+                  >
+                    {user.role === 'ADMIN' ? 'QUẢN TRỊ VIÊN' : user.role === 'TEACHER' ? 'GIẢNG VIÊN' : user.role === 'REVIEWER' ? 'THẨM ĐỊNH VIÊN' : 'HỌC VIÊN'}
+                  </span>
+                  {user.level && (
+                    <span style={{ fontSize: '0.66rem', fontWeight: '700', color: '#0284c7' }}>
+                      · {user.level}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
 
+          {/* Categorized Mobile Navigation Links */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#94a3b8', textTransform: 'uppercase', paddingLeft: '6px', marginTop: '4px' }}>
+              Danh mục điều hướng
+            </div>
 
-            {isLoggedIn && user.role === 'STUDENT' && (
+            {/* Dành cho HỌC VIÊN hoặc KHÁCH CHƯA ĐĂNG NHẬP */}
+            {(!isLoggedIn || user.role === 'STUDENT') && (
               <>
-                <button className={`nav-link ${currentTab === 'quizzes' ? 'active' : ''}`} onClick={() => handleSelectTab('quizzes')}>
-                  <span>Luyện đề</span>
+                <button
+                  className={`nav-link ${currentTab === 'dashboard' ? 'active' : ''}`}
+                  onClick={() => handleSelectTab('dashboard')}
+                  style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 12px', borderRadius: '10px', textAlign: 'left', width: '100%' }}
+                >
+                  <i className="fa-solid fa-house" style={{ width: '18px', textAlign: 'center', color: currentTab === 'dashboard' ? '#0284c7' : '#64748b' }}></i>
+                  <span>Tổng quan</span>
                 </button>
-                <button className={`nav-link ${currentTab === 'speaking' || currentTab === 'ai_speaking' || currentTab === 'path' || currentTab === 'skills' ? 'active' : ''}`} onClick={() => handleSelectTab('speaking')}>
-                  <span>Luyện Nói AI</span>
+
+                <button
+                  className={`nav-link ${currentTab === 'courses' || currentTab === 'course_detail' ? 'active' : ''}`}
+                  onClick={() => handleSelectTab('courses')}
+                  style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 12px', borderRadius: '10px', textAlign: 'left', width: '100%' }}
+                >
+                  <i className="fa-solid fa-book-open" style={{ width: '18px', textAlign: 'center', color: (currentTab === 'courses' || currentTab === 'course_detail') ? '#0284c7' : '#64748b' }}></i>
+                  <span>Khóa học</span>
                 </button>
-                <button className={`nav-link ${currentTab === 'ai_roadmap' || currentTab === 'roadmap' ? 'active' : ''}`} onClick={() => handleSelectTab('ai_roadmap')}>
+
+                <button
+                  className={`nav-link ${currentTab === 'ai_roadmap' || currentTab === 'roadmap' ? 'active' : ''}`}
+                  onClick={() => handleSelectTab('ai_roadmap')}
+                  style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 12px', borderRadius: '10px', textAlign: 'left', width: '100%' }}
+                >
+                  <i className="fa-solid fa-route" style={{ width: '18px', textAlign: 'center', color: (currentTab === 'ai_roadmap' || currentTab === 'roadmap') ? '#0284c7' : '#64748b' }}></i>
                   <span>Lộ trình AI</span>
+                </button>
+
+                {isLoggedIn && (
+                  <>
+                    {myCourses.length > 0 && (
+                      <button
+                        className={`nav-link ${currentTab === 'learning' ? 'active' : ''}`}
+                        onClick={() => handleSelectTab('learning')}
+                        style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 12px', borderRadius: '10px', textAlign: 'left', width: '100%' }}
+                      >
+                        <i className="fa-solid fa-circle-play" style={{ width: '18px', textAlign: 'center', color: currentTab === 'learning' ? '#0284c7' : '#64748b' }}></i>
+                        <span>Đang học ({myCourses.length})</span>
+                      </button>
+                    )}
+
+                    <button
+                      className={`nav-link ${currentTab === 'quizzes' ? 'active' : ''}`}
+                      onClick={() => handleSelectTab('quizzes')}
+                      style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 12px', borderRadius: '10px', textAlign: 'left', width: '100%' }}
+                    >
+                      <i className="fa-solid fa-file-signature" style={{ width: '18px', textAlign: 'center', color: currentTab === 'quizzes' ? '#0284c7' : '#64748b' }}></i>
+                      <span>Luyện đề thi</span>
+                    </button>
+
+                    <button
+                      className={`nav-link ${currentTab === 'speaking' || currentTab === 'ai_speaking' || currentTab === 'path' || currentTab === 'skills' ? 'active' : ''}`}
+                      onClick={() => handleSelectTab('speaking')}
+                      style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 12px', borderRadius: '10px', textAlign: 'left', width: '100%' }}
+                    >
+                      <i className="fa-solid fa-microphone-lines" style={{ width: '18px', textAlign: 'center', color: '#0284c7' }}></i>
+                      <span>Luyện phát âm</span>
+                    </button>
+
+                    <button
+                      className={`nav-link ${currentTab === 'flashcards' ? 'active' : ''}`}
+                      onClick={() => handleSelectTab('flashcards')}
+                      style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 12px', borderRadius: '10px', textAlign: 'left', width: '100%' }}
+                    >
+                      <i className="fa-solid fa-layer-group" style={{ width: '18px', textAlign: 'center', color: currentTab === 'flashcards' ? '#0284c7' : '#64748b' }}></i>
+                      <span>Flashcards Từ Vựng</span>
+                    </button>
+
+                    <button
+                      className={`nav-link ${currentTab === 'ai_coach' ? 'active' : ''}`}
+                      onClick={() => handleSelectTab('ai_coach')}
+                      style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 12px', borderRadius: '10px', textAlign: 'left', width: '100%' }}
+                    >
+                      <i className="fa-solid fa-comments" style={{ width: '18px', textAlign: 'center', color: currentTab === 'ai_coach' ? '#0284c7' : '#64748b' }}></i>
+                      <span>Giao tiếp AI Coach</span>
+                    </button>
+                  </>
+                )}
+              </>
+            )}
+
+            {/* Dành cho GIẢNG VIÊN (TEACHER) */}
+            {isLoggedIn && user.role === 'TEACHER' && (
+              <>
+                <button
+                  className={`nav-link ${currentTab === 'teacher_dashboard' ? 'active' : ''}`}
+                  onClick={() => handleSelectTab('teacher_dashboard')}
+                  style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 12px', borderRadius: '10px', textAlign: 'left', width: '100%' }}
+                >
+                  <i className="fa-solid fa-chalkboard-user" style={{ width: '18px', textAlign: 'center', color: currentTab === 'teacher_dashboard' ? '#0284c7' : '#64748b' }}></i>
+                  <span>Studio Giảng dạy</span>
+                </button>
+
+                <button
+                  className={`nav-link ${currentTab === 'teacher_quizzes' || currentTab === 'quizzes' ? 'active' : ''}`}
+                  onClick={() => handleSelectTab('teacher_quizzes')}
+                  style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 12px', borderRadius: '10px', textAlign: 'left', width: '100%' }}
+                >
+                  <i className="fa-solid fa-file-circle-check" style={{ width: '18px', textAlign: 'center', color: currentTab === 'teacher_quizzes' ? '#0284c7' : '#64748b' }}></i>
+                  <span>Quản lý Đề thi</span>
+                </button>
+
+                <button
+                  className={`nav-link ${currentTab === 'flashcards' ? 'active' : ''}`}
+                  onClick={() => handleSelectTab('flashcards')}
+                  style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 12px', borderRadius: '10px', textAlign: 'left', width: '100%' }}
+                >
+                  <i className="fa-solid fa-layer-group" style={{ width: '18px', textAlign: 'center', color: currentTab === 'flashcards' ? '#0284c7' : '#64748b' }}></i>
+                  <span>Flashcards Từ Vựng</span>
+                </button>
+
+                <button
+                  className={`nav-link ${currentTab === 'courses' ? 'active' : ''}`}
+                  onClick={() => handleSelectTab('courses')}
+                  style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 12px', borderRadius: '10px', textAlign: 'left', width: '100%' }}
+                >
+                  <i className="fa-solid fa-book-open" style={{ width: '18px', textAlign: 'center', color: currentTab === 'courses' ? '#0284c7' : '#64748b' }}></i>
+                  <span>Danh mục Khóa học</span>
                 </button>
               </>
             )}
 
-            {isLoggedIn && user.role === 'TEACHER' && (
+            {/* Dành cho QUẢN TRỊ VIÊN (ADMIN) */}
+            {isLoggedIn && user.role === 'ADMIN' && (
               <>
-                <button className={`nav-link ${currentTab === 'teacher_dashboard' ? 'active' : ''}`} onClick={() => handleSelectTab('teacher_dashboard')}>
-                  <span>Studio Giảng dạy</span>
+                <button
+                  className={`nav-link ${currentTab === 'admin_dashboard' || currentTab === 'dashboard' ? 'active' : ''}`}
+                  onClick={() => handleSelectTab('admin_dashboard')}
+                  style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 12px', borderRadius: '10px', textAlign: 'left', width: '100%' }}
+                >
+                  <i className="fa-solid fa-screwdriver-wrench" style={{ width: '18px', textAlign: 'center', color: currentTab === 'admin_dashboard' ? '#0284c7' : '#64748b' }}></i>
+                  <span>Bảng Quản Trị Hệ Thống</span>
                 </button>
-                <button className={`nav-link ${currentTab === 'teacher_quizzes' || currentTab === 'quizzes' ? 'active' : ''}`} onClick={() => handleSelectTab('teacher_quizzes')}>
-                  <span>Quản lý Đề thi</span>
+
+                <button
+                  className={`nav-link ${currentTab === 'speaking' || currentTab === 'ai_speaking' ? 'active' : ''}`}
+                  onClick={() => handleSelectTab('speaking')}
+                  style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 12px', borderRadius: '10px', textAlign: 'left', width: '100%' }}
+                >
+                  <i className="fa-solid fa-microphone-lines" style={{ width: '18px', textAlign: 'center', color: currentTab === 'speaking' ? '#0284c7' : '#64748b' }}></i>
+                  <span>Luyện phát âm</span>
+                </button>
+
+                <button
+                  className={`nav-link ${currentTab === 'courses' ? 'active' : ''}`}
+                  onClick={() => handleSelectTab('courses')}
+                  style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 12px', borderRadius: '10px', textAlign: 'left', width: '100%' }}
+                >
+                  <i className="fa-solid fa-book-open" style={{ width: '18px', textAlign: 'center', color: currentTab === 'courses' ? '#0284c7' : '#64748b' }}></i>
+                  <span>Khóa học</span>
+                </button>
+              </>
+            )}
+
+            {/* Dành cho THẨM ĐỊNH VIÊN (REVIEWER) */}
+            {isLoggedIn && user.role === 'REVIEWER' && (
+              <>
+                <button
+                  className={`nav-link ${currentTab === 'reviewer_dashboard' || currentTab === 'dashboard' ? 'active' : ''}`}
+                  onClick={() => handleSelectTab('reviewer_dashboard')}
+                  style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 12px', borderRadius: '10px', textAlign: 'left', width: '100%' }}
+                >
+                  <i className="fa-solid fa-shield-halved" style={{ width: '18px', textAlign: 'center', color: currentTab === 'reviewer_dashboard' ? '#0284c7' : '#64748b' }}></i>
+                  <span>Không gian Thẩm định</span>
+                </button>
+
+                <button
+                  className={`nav-link ${currentTab === 'courses' ? 'active' : ''}`}
+                  onClick={() => handleSelectTab('courses')}
+                  style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 12px', borderRadius: '10px', textAlign: 'left', width: '100%' }}
+                >
+                  <i className="fa-solid fa-book-open" style={{ width: '18px', textAlign: 'center', color: currentTab === 'courses' ? '#0284c7' : '#64748b' }}></i>
+                  <span>Khóa học</span>
                 </button>
               </>
             )}
           </div>
         </div>
 
-        {/* Mobile Drawer Bottom Login / Logout */}
-        <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+        {/* Mobile Drawer Bottom Login / Logout Actions */}
+        <div style={{ borderTop: '1px solid #f1f5f9', paddingTop: '14px', marginTop: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
           {!isLoggedIn ? (
-            <button
-              onClick={() => {
-                handleSelectTab('login');
-                setIsMobileDrawerOpen(false);
-              }}
-              className="btn-primary"
-              style={{ width: '100%', justifyContent: 'center', fontSize: '0.88rem' }}
-            >
-              <i className="fa-solid fa-right-to-bracket"></i>
-              <span>Đăng nhập hệ thống</span>
-            </button>
+            <>
+              <button
+                onClick={() => {
+                  handleSelectTab('login');
+                  setIsMobileDrawerOpen(false);
+                }}
+                className="btn-primary"
+                style={{ width: '100%', justifyContent: 'center', fontSize: '0.88rem', padding: '9px 16px' }}
+              >
+                <i className="fa-solid fa-right-to-bracket"></i>
+                <span>Đăng nhập</span>
+              </button>
+              <button
+                onClick={() => {
+                  handleSelectTab('register');
+                  setIsMobileDrawerOpen(false);
+                }}
+                className="btn-outline"
+                style={{ width: '100%', justifyContent: 'center', fontSize: '0.88rem', padding: '9px 16px' }}
+              >
+                <i className="fa-solid fa-user-plus"></i>
+                <span>Đăng ký tài khoản</span>
+              </button>
+            </>
           ) : (
             <>
               <button
@@ -529,21 +772,34 @@ export default function App() {
                   setIsMobileDrawerOpen(false);
                 }}
                 className="btn-outline"
-                style={{ width: '100%', justifyContent: 'center', fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: '8px' }}
+                style={{ width: '100%', justifyContent: 'center', fontSize: '0.86rem', display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 14px' }}
               >
                 <i className="fa-regular fa-user"></i>
-                <span>Hồ sơ cá nhân</span>
+                <span>Hồ sơ cá nhân & Cài đặt</span>
               </button>
               <button
                 onClick={() => {
                   handleLogout();
                   setIsMobileDrawerOpen(false);
                 }}
-                className="btn-outline"
-                style={{ width: '100%', justifyContent: 'center', fontSize: '0.88rem', color: '#dc2626' }}
+                style={{
+                  width: '100%',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: '8px',
+                  padding: '8px 14px',
+                  borderRadius: '10px',
+                  border: '1px solid #fecaca',
+                  backgroundColor: '#fef2f2',
+                  color: '#dc2626',
+                  fontSize: '0.86rem',
+                  fontWeight: '700',
+                  cursor: 'pointer',
+                }}
               >
                 <i className="fa-solid fa-arrow-right-from-bracket"></i>
-                <span>Đăng xuất ({user.full_name})</span>
+                <span>Đăng xuất</span>
               </button>
             </>
           )}

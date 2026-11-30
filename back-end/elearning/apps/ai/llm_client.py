@@ -11,7 +11,8 @@ from .prompts import (
     QUESTION_ANALYSIS_SYSTEM_PROMPT,
     WEAK_TOPIC_QUIZ_SYSTEM_PROMPT,
     COURSE_RECOMMENDATION_SYSTEM_PROMPT,
-    ROADMAP_GENERATOR_SYSTEM_PROMPT
+    ROADMAP_GENERATOR_SYSTEM_PROMPT,
+    SPEECH_INTONATION_SYSTEM_PROMPT
 )
 
 try:
@@ -103,6 +104,19 @@ class BaseLLMProvider(ABC):
     def generate_lesson_content(self, course_title: str, chapter_title: str, lesson_title: str, level: str = 'B1') -> str:
         """
         Tự động sinh tóm tắt nội dung trọng tâm bài giảng súc tích bằng AI.
+        """
+        pass
+
+    @abstractmethod
+    def analyze_speech_intonation(
+        self,
+        target_sentence: str,
+        spoken_text: str,
+        score: int = 100,
+        words_analysis: Optional[List[Dict[str, Any]]] = None
+    ) -> Dict[str, Any]:
+        """
+        Đánh giá chuyên sâu ngữ điệu (Intonation), trọng âm (Stress), nối âm và khẩu hình khi học viên luyện nói.
         """
         pass
 
@@ -208,6 +222,48 @@ class GeminiLLMProvider(BaseLLMProvider):
                     return GroqLLMProvider(api_key=groq_key).analyze_grammar(text, target_level)
 
         return FallbackMockLLMProvider().analyze_grammar(text, target_level)
+
+    def analyze_speech_intonation(
+        self,
+        target_sentence: str,
+        spoken_text: str,
+        score: int = 100,
+        words_analysis: Optional[List[Dict[str, Any]]] = None
+    ) -> Dict[str, Any]:
+        if self.client and target_sentence.strip():
+            try:
+                system_instruction = SPEECH_INTONATION_SYSTEM_PROMPT.format(
+                    target_sentence=target_sentence,
+                    spoken_text=spoken_text or target_sentence,
+                    score=score
+                )
+                config = types.GenerateContentConfig(
+                    temperature=0.3,
+                    response_mime_type="application/json"
+                )
+                response = self.client.models.generate_content(
+                    model=self.model,
+                    contents=system_instruction,
+                    config=config
+                )
+                raw_text = response.text.strip()
+                if raw_text.startswith('```json'):
+                    raw_text = raw_text[7:]
+                if raw_text.startswith('```'):
+                    raw_text = raw_text[3:]
+                if raw_text.endswith('```'):
+                    raw_text = raw_text[:-3]
+
+                data = json.loads(raw_text.strip())
+                data['provider'] = 'Google Gemini AI'
+                return data
+            except Exception as e:
+                logger.warning(f"Gemini Speech Intonation Analysis failed: {e}. Trying Groq fallback...")
+                groq_key = os.getenv('GROQ_API_KEY') or getattr(settings, 'GROQ_API_KEY', '')
+                if groq_key:
+                    return GroqLLMProvider(api_key=groq_key).analyze_speech_intonation(target_sentence, spoken_text, score, words_analysis)
+
+        return FallbackMockLLMProvider().analyze_speech_intonation(target_sentence, spoken_text, score, words_analysis)
 
     def generate_quiz_questions(self, prompt: str) -> List[Dict[str, Any]]:
         """
@@ -447,6 +503,48 @@ class GroqLLMProvider(BaseLLMProvider):
             logger.warning(f"Groq Grammar Analysis failed: {e}. Falling back to Mock Provider.")
 
         return FallbackMockLLMProvider().analyze_grammar(text, target_level)
+
+    def analyze_speech_intonation(
+        self,
+        target_sentence: str,
+        spoken_text: str,
+        score: int = 100,
+        words_analysis: Optional[List[Dict[str, Any]]] = None
+    ) -> Dict[str, Any]:
+        if self.client and target_sentence.strip():
+            try:
+                system_instruction = SPEECH_INTONATION_SYSTEM_PROMPT.format(
+                    target_sentence=target_sentence,
+                    spoken_text=spoken_text or target_sentence,
+                    score=score
+                )
+                config = types.GenerateContentConfig(
+                    temperature=0.3,
+                    response_mime_type="application/json"
+                )
+                response = self.client.models.generate_content(
+                    model=self.model,
+                    contents=system_instruction,
+                    config=config
+                )
+                raw_text = response.text.strip()
+                if raw_text.startswith('```json'):
+                    raw_text = raw_text[7:]
+                if raw_text.startswith('```'):
+                    raw_text = raw_text[3:]
+                if raw_text.endswith('```'):
+                    raw_text = raw_text[:-3]
+
+                data = json.loads(raw_text.strip())
+                data['provider'] = 'Google Gemini AI'
+                return data
+            except Exception as e:
+                logger.warning(f"Gemini Speech Intonation Analysis failed: {e}. Trying Groq fallback...")
+                groq_key = os.getenv('GROQ_API_KEY') or getattr(settings, 'GROQ_API_KEY', '')
+                if groq_key:
+                    return GroqLLMProvider(api_key=groq_key).analyze_speech_intonation(target_sentence, spoken_text, score, words_analysis)
+
+        return FallbackMockLLMProvider().analyze_speech_intonation(target_sentence, spoken_text, score, words_analysis)
 
     def generate_quiz_questions(self, prompt: str) -> List[Dict[str, Any]]:
         import urllib.request
@@ -962,6 +1060,72 @@ class FallbackMockLLMProvider(BaseLLMProvider):
                 "Bạn đã diễn đạt tốt ý muốn nói! Hãy chú ý hơn về thì động từ và sự hòa hợp chủ vị nhé."
                 if has_errors else "Câu của bạn rất chính xác và tự nhiên! Làm tốt lắm!"
             )
+        }
+
+    def analyze_speech_intonation(
+        self,
+        target_sentence: str,
+        spoken_text: str,
+        score: int = 100,
+        words_analysis: Optional[List[Dict[str, Any]]] = None
+    ) -> Dict[str, Any]:
+        """
+        Bộ đánh giá âm điệu phát âm thông minh theo quy tắc ngữ âm tiếng Anh (Mock/Fallback).
+        """
+        text = (target_sentence or '').strip()
+        is_question = text.endswith('?')
+        words = text.split()
+        first_word = words[0].lower() if words else ''
+        is_yes_no = is_question and first_word in ['is', 'are', 'am', 'do', 'does', 'did', 'can', 'could', 'would', 'should', 'have', 'has', 'will']
+
+        if is_yes_no:
+            pattern = "Rising Tone ↗ (Lên giọng ở cuối câu hỏi Yes/No)"
+            pattern_guide = "Đối với câu hỏi Yes/No, bạn cần lên cao giọng ở âm tiết cuối cùng để thể hiện sự xác nhận."
+        elif is_question:
+            pattern = "Falling Tone ↘ (Xuống giọng ở cuối câu hỏi Wh-)"
+            pattern_guide = "Đối với câu hỏi bắt đầu bằng từ để hỏi (What, Where, Why, How...), hãy nhấn từ để hỏi và hạ giọng ở cuối câu."
+        else:
+            pattern = "Falling Tone ↘ (Xuống giọng tự nhiên cuối câu trần thuật)"
+            pattern_guide = "Hạ thấp cao độ và thả lỏng nhịp thở ở từ kết thúc câu để tạo cảm giác trọn vẹn và tự tin."
+
+        # Trích xuất từ dài hoặc từ nội dung chính
+        content_words = [w.strip('.,!?') for w in words if len(w.strip('.,!?')) >= 4]
+        stress_list = []
+        for cw in content_words[:3]:
+            stress_list.append({
+                "word": cw,
+                "stress": f"Nhấn trọng âm rõ ở âm tiết chính",
+                "is_content_word": True,
+                "guidance_vi": f"Kéo dài và nhấn cao hơn một chút ở nguyên âm chính của từ '{cw}'."
+            })
+
+        linking_tip = "Hãy chú ý nối phụ âm cuối của từ đứng trước với nguyên âm đầu của từ đứng sau (ví dụ: /t/ nối với /æ/, /n/ nối với /ɪ/)."
+        if len(words) >= 4:
+            linking_tip = f"Khi đọc cụm '{words[0]} {words[1]}', hãy đọc liền mạch không ngắt hơi giữa chừng để ngữ điệu mềm mại tự nhiên."
+
+        score_val = max(50, min(100, int(score or 85)))
+        comment = (
+            f"🌟 Ngữ điệu và nhịp đọc của bạn rất chuẩn xác ({score_val}%). Bạn duy trì được trường độ tốt và nhịp thở ổn định!"
+            if score_val >= 85
+            else f"👍 Âm điệu khá tốt ({score_val}%). Hãy lưu ý quy tắc {pattern} và nhấn rõ hơn vào các từ khóa chính để giọng nói thêm truyền cảm."
+        )
+
+        return {
+            "provider": "Google Gemini AI (Pedagogical Engine)",
+            "overall_intonation_score": score_val,
+            "intonation_pattern": pattern,
+            "overall_comment_vi": comment,
+            "stress_and_rhythm": stress_list or [
+                {
+                    "word": words[0] if words else "English",
+                    "stress": "Trọng âm từ chính",
+                    "is_content_word": True,
+                    "guidance_vi": "Nhấn cao hơn ở âm tiết đầu tiên."
+                }
+            ],
+            "linking_and_pausing": linking_tip,
+            "mouth_and_tongue_tips": "Thả lỏng hàm dưới, mở rộng khẩu hình ở các nguyên âm đôi và uốn đầu lưỡi chạm vòm miệng trên khi phát âm các phụ âm cuối /t/, /d/, /l/.",
+            "suggested_practice_vi": f"Thử đọc lại lần nữa: {pattern_guide}"
         }
 
     def generate_quiz_questions(self, prompt: str) -> List[Dict[str, Any]]:

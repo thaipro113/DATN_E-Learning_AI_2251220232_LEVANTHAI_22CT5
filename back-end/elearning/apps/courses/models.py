@@ -198,6 +198,15 @@ class Course(BaseModel):
     def total_lessons(self):
         return Lesson.objects.filter(chapter__course=self).count()
 
+    @property
+    def average_rating(self):
+        avg = self.reviews.aggregate(models.Avg('rating'))['rating__avg']
+        return round(float(avg), 1) if avg is not None else 5.0
+
+    @property
+    def total_reviews(self):
+        return self.reviews.count()
+
 
 class Chapter(BaseModel):
     """
@@ -290,3 +299,41 @@ class Material(BaseModel):
 
     def __str__(self):
         return f"{self.title} ({self.get_file_type_display()})"
+
+
+class CourseReview(BaseModel):
+    """
+    Đánh giá và nhận xét khóa học từ học viên (1 - 5 sao).
+    """
+    course = models.ForeignKey(
+        Course,
+        on_delete=models.CASCADE,
+        related_name='reviews',
+        verbose_name=_('Khóa học')
+    )
+    user = models.ForeignKey(
+        'accounts.CustomUser',
+        on_delete=models.CASCADE,
+        related_name='course_reviews',
+        verbose_name=_('Học viên đánh giá')
+    )
+    rating = models.PositiveSmallIntegerField(
+        _('Số sao đánh giá'),
+        default=5,
+        help_text=_('Điểm đánh giá từ 1 đến 5 sao')
+    )
+    comment = models.TextField(
+        _('Nội dung nhận xét'),
+        blank=True,
+        null=True
+    )
+
+    class Meta:
+        db_table = 'course_reviews'
+        verbose_name = _('Đánh giá khóa học')
+        verbose_name_plural = _('Danh sách đánh giá khóa học')
+        ordering = ['-created_at']
+        unique_together = ('course', 'user')
+
+    def __str__(self):
+        return f"{self.user} - {self.course.title} ({self.rating} sao)"

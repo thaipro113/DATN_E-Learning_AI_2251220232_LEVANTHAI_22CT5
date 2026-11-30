@@ -218,6 +218,7 @@ export default function AICommunicationView({ user, isLoggedIn, onOpenAuthModal 
   const [selectedScenario, setSelectedScenario] = useState(SCENARIOS[0]);
   const [sessions, setSessions] = useState([]);
   const [sessionId, setSessionId] = useState(null);
+  const [mobileTab, setMobileTab] = useState('chat'); // 'chat' | 'scenarios' | 'history' (tối ưu trải nghiệm mobile)
   const [messages, setMessages] = useState([
     {
       role: 'ai',
@@ -260,6 +261,7 @@ export default function AICommunicationView({ user, isLoggedIn, onOpenAuthModal 
 
   const loadSessionMessages = async (sId) => {
     setSessionId(sId);
+    setMobileTab('chat');
     try {
       const res = await aiAPI.getSessionDetail(sId);
       const sessionData = res.data?.data || res.data;
@@ -323,6 +325,7 @@ export default function AICommunicationView({ user, isLoggedIn, onOpenAuthModal 
     }
     setSelectedScenario(sc);
     setSessionId(null);
+    setMobileTab('chat');
     setMessages([
       {
         role: 'ai',
@@ -338,6 +341,7 @@ export default function AICommunicationView({ user, isLoggedIn, onOpenAuthModal 
 
   const handleCreateNewSession = async () => {
     try {
+      setMobileTab('chat');
       const res = await aiAPI.createSession({
         title: `${selectedScenario.title} (${targetLevel})`,
         session_type: selectedScenario.id === 'free_talk' ? 'GENERAL' : 'ROLEPLAY',
@@ -508,6 +512,7 @@ export default function AICommunicationView({ user, isLoggedIn, onOpenAuthModal 
     <div style={{ maxWidth: '1440px', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '20px' }}>
       {/* Header Banner */}
       <div
+        className="ai-communication-header-box"
         style={{
           background: 'linear-gradient(135deg, #0f766e 0%, #0284c7 100%)',
           borderRadius: 'var(--radius-lg)',
@@ -564,7 +569,7 @@ export default function AICommunicationView({ user, isLoggedIn, onOpenAuthModal 
         </div>
 
         {/* Level Selector Pills */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', backgroundColor: 'rgba(0,0,0,0.15)', padding: '6px 10px', borderRadius: 'var(--radius-md)' }}>
+        <div className="level-pills-wrap" style={{ display: 'flex', alignItems: 'center', gap: '6px', backgroundColor: 'rgba(0,0,0,0.15)', padding: '6px 10px', borderRadius: 'var(--radius-md)' }}>
           <span style={{ fontSize: '0.78rem', fontWeight: '700', marginRight: '4px' }}>Trình độ:</span>
           {['A1', 'A2', 'B1', 'B2', 'C1'].map((lvl) => (
             <button
@@ -589,19 +594,43 @@ export default function AICommunicationView({ user, isLoggedIn, onOpenAuthModal 
         </div>
       </div>
 
+      {/* Mobile Tab Switcher */}
+      <div className="ai-coach-mobile-tab-bar">
+        <button
+          type="button"
+          className={`ai-mobile-tab-btn ${mobileTab === 'chat' ? 'active' : ''}`}
+          onClick={() => setMobileTab('chat')}
+        >
+          <i className="fa-solid fa-comments"></i>
+          <span>Phòng Trò Chuyện</span>
+        </button>
+        <button
+          type="button"
+          className={`ai-mobile-tab-btn ${mobileTab === 'scenarios' ? 'active' : ''}`}
+          onClick={() => setMobileTab('scenarios')}
+        >
+          <i className="fa-solid fa-masks-theater"></i>
+          <span>Chủ Đề ({SCENARIOS.length})</span>
+        </button>
+        {isLoggedIn && (
+          <button
+            type="button"
+            className={`ai-mobile-tab-btn ${mobileTab === 'history' ? 'active' : ''}`}
+            onClick={() => setMobileTab('history')}
+          >
+            <i className="fa-solid fa-clock-rotate-left"></i>
+            <span>Lịch Sử ({sessions.length})</span>
+          </button>
+        )}
+      </div>
+
       {/* Main Studio Workspace Grid: 2 Columns */}
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '360px minmax(0, 1fr)',
-          gap: '20px',
-          alignItems: 'start',
-        }}
-      >
+      <div className="ai-communication-layout">
         {/* LEFT COLUMN: SCENARIO LIBRARY & SESSION HISTORY */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <div className={`ai-comm-sidebar ${mobileTab === 'chat' ? 'mobile-hidden' : 'mobile-visible'}`} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           {/* 1. Kịch bản nhập vai */}
           <div
+            className={`ai-comm-scenario-card ${mobileTab === 'history' ? 'mobile-hidden' : ''}`}
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderRadius: 'var(--radius-lg)',
@@ -690,6 +719,7 @@ export default function AICommunicationView({ user, isLoggedIn, onOpenAuthModal 
           {/* 2. Lịch sử hội thoại đã lưu trong CSDL PostgreSQL */}
           {isLoggedIn && (
             <div
+              className={`ai-comm-history-card ${mobileTab === 'scenarios' ? 'mobile-hidden' : ''}`}
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 borderRadius: 'var(--radius-lg)',
@@ -774,6 +804,7 @@ export default function AICommunicationView({ user, isLoggedIn, onOpenAuthModal 
 
         {/* RIGHT COLUMN: INTERACTIVE CONVERSATION ROOM */}
         <div
+          className={`ai-comm-chat-room ${mobileTab !== 'chat' ? 'mobile-hidden' : 'mobile-visible'}`}
           style={{
             backgroundColor: 'var(--bg-surface)',
             borderRadius: 'var(--radius-lg)',
@@ -788,12 +819,14 @@ export default function AICommunicationView({ user, isLoggedIn, onOpenAuthModal 
           {/* Room Top Header */}
           <div
             style={{
-              padding: '16px 20px',
+              padding: '14px 18px',
               borderBottom: '1px solid var(--border-color)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               backgroundColor: '#fafafa',
+              flexWrap: 'wrap',
+              gap: '10px',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -808,6 +841,7 @@ export default function AICommunicationView({ user, isLoggedIn, onOpenAuthModal 
                   alignItems: 'center',
                   justifyContent: 'center',
                   fontSize: '1.2rem',
+                  flexShrink: 0,
                 }}
               >
                 <i className={`fa-solid ${selectedScenario.icon}`}></i>
@@ -822,7 +856,19 @@ export default function AICommunicationView({ user, isLoggedIn, onOpenAuthModal 
               </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              {/* Nút Đổi kịch bản trên Mobile */}
+              <button
+                type="button"
+                onClick={() => setMobileTab('scenarios')}
+                className="btn-outline ai-mobile-switch-topic-btn"
+                style={{ padding: '6px 12px', fontSize: '0.78rem', display: 'none', alignItems: 'center', gap: '6px', color: '#0284c7', borderColor: '#bae6fd', backgroundColor: '#f0f9ff', fontWeight: '700' }}
+                title="Đổi chủ đề nhập vai"
+              >
+                <i className="fa-solid fa-masks-theater"></i>
+                <span>Đổi chủ đề</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => handleSpeakText(messages[messages.length - 1]?.text || selectedScenario.starterPrompt)}

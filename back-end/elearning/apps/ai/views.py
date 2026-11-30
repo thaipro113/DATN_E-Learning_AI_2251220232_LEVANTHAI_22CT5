@@ -185,6 +185,38 @@ class GrammarCheckAPIView(APIView):
         )
 
 
+class AnalyzeSpeechIntonationAPIView(APIView):
+    """
+    API Endpoint Gemini AI đánh giá và hướng dẫn âm điệu khi học viên luyện nói.
+    """
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        target_sentence = request.data.get('target_sentence', '').strip()
+        spoken_text = request.data.get('spoken_text', '').strip()
+        score = request.data.get('score', 100)
+        words_analysis = request.data.get('words_analysis', [])
+
+        if not target_sentence:
+            return error_response(
+                message="Vui lòng cung cấp câu mẫu cần phân tích âm điệu.",
+                status_code=status.HTTP_400_BAD_REQUEST
+            )
+
+        result = AIService.analyze_speech_intonation(
+            target_sentence=target_sentence,
+            spoken_text=spoken_text,
+            score=score,
+            words_analysis=words_analysis
+        )
+
+        return success_response(
+            data=result,
+            message="Chuyên gia Gemini AI đã phân tích âm điệu thành công!",
+            status_code=status.HTTP_200_OK
+        )
+
+
 # ==================== AI QUIZ GENERATOR VIEWS ====================
 
 class GenerateProgressQuizAPIView(APIView):

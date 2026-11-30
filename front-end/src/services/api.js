@@ -61,6 +61,8 @@ export const courseAPI = {
   deleteMaterial: (materialId) => apiClient.delete(`courses/materials/${materialId}/`),
   getAdminActivityStats: (days = 7) => apiClient.get('courses/admin-activity-stats/', { params: { days } }),
   getTeacherStudents: (params) => apiClient.get('courses/teacher/students/', { params }),
+  getCourseReviews: (courseId) => apiClient.get(`courses/${courseId}/reviews/`),
+  submitCourseReview: (courseId, data) => apiClient.post(`courses/${courseId}/reviews/`, data),
 };
 
 export const learningAPI = {
@@ -114,6 +116,8 @@ export const aiAPI = {
     apiClient.get('ai/questions/analyze/', { params }),
   // AI Personalized Roadmap Generator (Lộ trình học tập bậc thang cá nhân hóa theo TOEIC, IELTS, CEFR)
   generateRoadmap: (data) => apiClient.post('ai/roadmap/generate/', data),
+  // Gemini AI Phân tích & Hướng dẫn âm điệu khi học viên luyện nói
+  analyzeSpeechIntonation: (data) => apiClient.post('ai/speaking/analyze-intonation/', data),
 };
 
 export const recommendationAPI = {

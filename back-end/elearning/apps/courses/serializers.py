@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Category, Course, Chapter, Lesson, Material, CourseStatus, MaterialType
+from .models import Category, Course, Chapter, Lesson, Material, CourseStatus, MaterialType, CourseReview
 from apps.accounts.models import CustomUser, EnglishLevel
 
 
@@ -239,6 +239,8 @@ class CourseListSerializer(serializers.ModelSerializer):
     total_lessons = serializers.IntegerField(read_only=True)
     total_students = serializers.SerializerMethodField()
     completion_rate = serializers.SerializerMethodField()
+    average_rating = serializers.FloatField(read_only=True)
+    total_reviews = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = Course
@@ -271,6 +273,8 @@ class CourseListSerializer(serializers.ModelSerializer):
             'total_lessons',
             'total_students',
             'completion_rate',
+            'average_rating',
+            'total_reviews',
             'created_at',
             'updated_at'
         ]
@@ -303,6 +307,8 @@ class CourseDetailSerializer(serializers.ModelSerializer):
     total_lessons = serializers.IntegerField(read_only=True)
     total_students = serializers.SerializerMethodField()
     completion_rate = serializers.SerializerMethodField()
+    average_rating = serializers.FloatField(read_only=True)
+    total_reviews = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = Course
@@ -335,6 +341,8 @@ class CourseDetailSerializer(serializers.ModelSerializer):
             'total_lessons',
             'total_students',
             'completion_rate',
+            'average_rating',
+            'total_reviews',
             'chapters',
             'created_at',
             'updated_at'
@@ -430,4 +438,36 @@ class CourseCreateUpdateSerializer(serializers.ModelSerializer):
     def validate_original_price(self, value):
         if value is not None and value < 0:
             raise serializers.ValidationError("Giá gốc không được là số âm.")
+        return value
+
+
+# ==================== COURSE REVIEW SERIALIZERS ====================
+
+class CourseReviewSerializer(serializers.ModelSerializer):
+    """
+    Serializer xem và gửi đánh giá khóa học từ học viên.
+    """
+    user_name = serializers.CharField(source='user.full_name', read_only=True)
+    user_email = serializers.CharField(source='user.email', read_only=True)
+    user_avatar = serializers.CharField(source='user.avatar_url', read_only=True, default='')
+
+    class Meta:
+        model = CourseReview
+        fields = [
+            'id',
+            'course',
+            'user',
+            'user_name',
+            'user_email',
+            'user_avatar',
+            'rating',
+            'comment',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = ['id', 'user', 'user_name', 'user_email', 'user_avatar', 'created_at', 'updated_at']
+
+    def validate_rating(self, value):
+        if value < 1 or value > 5:
+            raise serializers.ValidationError("Số sao đánh giá phải từ 1 đến 5 sao.")
         return value

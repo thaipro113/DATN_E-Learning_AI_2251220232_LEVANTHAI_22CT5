@@ -239,6 +239,30 @@ export default function CourseCatalogView({
               </span>
             </div>
 
+            {/* Đánh giá sao thực tế của học viên */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', color: '#f59e0b', fontSize: '0.76rem' }}>
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <i
+                    key={star}
+                    className={
+                      (course.average_rating || 5.0) >= star
+                        ? 'fa-solid fa-star'
+                        : (course.average_rating || 5.0) >= star - 0.5
+                        ? 'fa-solid fa-star-half-stroke'
+                        : 'fa-regular fa-star'
+                    }
+                  ></i>
+                ))}
+              </div>
+              <span style={{ fontWeight: '800', fontSize: '0.8rem', color: 'var(--text-main)' }}>
+                {(Number(course.average_rating) || 5.0).toFixed(1)}
+              </span>
+              <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                ({course.total_reviews != null ? course.total_reviews : 0})
+              </span>
+            </div>
+
             <h3
               className="course-card-title"
               style={{ cursor: 'pointer', margin: '0 0 6px 0', fontSize: '0.96rem', fontWeight: '800', lineHeight: '1.35' }}
@@ -352,7 +376,7 @@ export default function CourseCatalogView({
               </span>
             )}
 
-            <div style={{ display: 'flex', gap: '6px' }}>
+            <div className="course-card-actions-wrap" style={{ display: 'flex', gap: '6px' }}>
               <button
                 className="btn-outline"
                 onClick={() => setViewingCourse(course)}
@@ -415,7 +439,7 @@ export default function CourseCatalogView({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
       {/* 1. Page Header with Title & Search */}
-      <div className="page-header-box">
+      <div className="page-header-box course-catalog-header">
         <div>
           <h2 className="page-title">
             <i className="fa-solid fa-book-open" style={{ color: '#0284c7' }}></i>
@@ -427,7 +451,7 @@ export default function CourseCatalogView({
         </div>
 
         {/* Search & Actions */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+        <div className="course-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
           {/* Tạm thời ẩn nút Wizard khảo sát 4 bước để tập trung vào 3 tính năng cốt lõi
           <button
             type="button"
@@ -453,7 +477,7 @@ export default function CourseCatalogView({
           </button>
           */}
 
-          <div style={{ position: 'relative', width: '260px' }}>
+          <div className="course-search-input-wrap">
             <input
               type="text"
               placeholder="Tìm kiếm khóa học..."
@@ -571,18 +595,7 @@ export default function CourseCatalogView({
       )}
 
       {/* 2. Main Classification Tabs: Tất cả | Khóa học đã đăng ký | Khóa học chưa đăng ký */}
-      <div
-        style={{
-          display: 'flex',
-          gap: '10px',
-          padding: '6px',
-          backgroundColor: '#ffffff',
-          borderRadius: '16px',
-          border: '1px solid var(--border-color)',
-          width: 'fit-content',
-          boxShadow: '0 2px 6px rgba(0, 0, 0, 0.02)',
-        }}
-      >
+      <div className="course-catalog-tabs-wrap">
         <button
           type="button"
           onClick={() => setActiveCatalogTab('ALL')}
@@ -598,6 +611,7 @@ export default function CourseCatalogView({
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
+            whiteSpace: 'nowrap',
             transition: 'all 0.15s ease',
           }}
         >
@@ -631,6 +645,7 @@ export default function CourseCatalogView({
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
+            whiteSpace: 'nowrap',
             transition: 'all 0.15s ease',
           }}
         >
@@ -664,6 +679,7 @@ export default function CourseCatalogView({
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
+            whiteSpace: 'nowrap',
             transition: 'all 0.15s ease',
           }}
         >
@@ -697,6 +713,7 @@ export default function CourseCatalogView({
             display: 'flex',
             alignItems: 'center',
             gap: '8px',
+            whiteSpace: 'nowrap',
             transition: 'all 0.15s ease',
           }}
         >

@@ -4,7 +4,7 @@ from rest_framework import status
 
 from common.responses import success_response, error_response
 from common.permissions import IsAdminUserRole, IsTeacherUserRole, IsOwnerOrReadOnly, IsReviewerOrAdminUserRole
-from .models import Course, Chapter, Lesson, Material, CourseStatus
+from .models import Course, Chapter, Lesson, Material, CourseStatus, CourseReview
 from .serializers import (
     CategorySerializer,
     CategoryCreateUpdateSerializer,
@@ -17,7 +17,8 @@ from .serializers import (
     LessonDetailResponseSerializer,
     LessonCreateUpdateSerializer,
     MaterialSimpleSerializer,
-    MaterialCreateSerializer
+    MaterialCreateSerializer,
+    CourseReviewSerializer
 )
 from .services import CategoryService, CourseService, CurriculumService
 from .schemas import (
@@ -950,5 +951,86 @@ class TeacherCourseStudentsAPIView(APIView):
                 'students': students_data
             },
             status_code=status.HTTP_200_OK
+        )
+
+
+class CourseReviewListCreateAPIView(APIView):
+    """
+    API xem danh sách đánh giá của khóa học và gửi/cập nhật đánh giá từ học viên.
+    GET /api/v1/courses/<course_id>/reviews/ -> Danh sách đánh giá + thống kê số sao
+    POST /api/v1/courses/<course_id>/reviews/ -> Gửi hoặc cập nhật đánh giá (Yêu cầu đăng nhập)
+    """
+    def get_permissions(self):
+        if self.request.method == 'GET':
+            return [AllowAny()]
+        return [IsAuthenticated()]
+
+    def get(self, request, course_id):
+        try:
+            course = Course.objects.get(id=course_id)
+        except Course.DoesNotExist:
+            return error_response(message="Khóa học không tồn tại.", status_code=status.HTTP_404_NOT_FOUND)
+
+        reviews = course.reviews.select_related('user').all()
+        serializer = CourseReviewSerializer(reviews, many=True)
+
+        star_counts = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
+        for r in reviews:
+            if r.rating in star_counts:
+                star_counts[r.rating] += 1
+
+        total = reviews.count()
+        avg_rating = course.average_rating
+
+        user_review = None
+        if request.user.is_authenticated:
+            my_r = reviews.filter(user=request.user).first()
+            if my_r:
+                user_review = CourseReviewSerializer(my_r).data
+
+        return success_response(
+            message="Lấy danh sách đánh giá thành công!",
+            data={
+                'course_id': str(course.id),
+                'average_rating': avg_rating,
+                'total_reviews': total,
+                'star_breakdown': star_counts,
+                'user_review': user_review,
+                'reviews': serializer.data,
+            },
+            status_code=status.HTTP_200_OK
+        )
+
+    def post(self, request, course_id):
+        try:
+            course = Course.objects.get(id=course_id)
+        except Course.DoesNotExist:
+            return error_response(message="Khóa học không tồn tại.", status_code=status.HTTP_404_NOT_FOUND)
+
+        rating = request.data.get('rating')
+        comment = request.data.get('comment', '').strip()
+
+        try:
+            rating = int(rating)
+            if rating < 1 or rating > 5:
+                return error_response(message="Điểm đánh giá phải từ 1 đến 5 sao.", status_code=status.HTTP_400_BAD_REQUEST)
+        except (ValueError, TypeError):
+            return error_response(message="Điểm đánh giá không hợp lệ.", status_code=status.HTTP_400_BAD_REQUEST)
+
+        review, created = CourseReview.objects.update_or_create(
+            course=course,
+            user=request.user,
+            defaults={
+                'rating': rating,
+                'comment': comment
+            }
+        )
+
+        serializer = CourseReviewSerializer(review)
+        msg = "Đánh giá khóa học thành công!" if created else "Cập nhật đánh giá thành công!"
+        return success_response(
+            message=msg,
+            data=serializer.data,
+            status_code=status.HTTP_201_CREATED if created else status.HTTP_200_OK
         )
 

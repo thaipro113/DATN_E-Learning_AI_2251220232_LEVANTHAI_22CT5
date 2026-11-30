@@ -603,10 +603,10 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
                             )}
                           </div>
 
-                          {course.assigned_reviewer && (
-                            <div style={{ fontSize: '0.73rem', color: '#e11d48', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                              <i className="fa-solid fa-scale-balanced"></i>
-                              <span>Thẩm định viên: <strong>{course.assigned_reviewer.full_name}</strong></span>
+                          {course.reviewed_by && (
+                            <div style={{ fontSize: '0.73rem', color: '#0284c7', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                              <i className="fa-solid fa-user-shield"></i>
+                              <span>Người duyệt: <strong>{course.reviewed_by.full_name || 'Ban Quản Trị'}</strong></span>
                             </div>
                           )}
 
@@ -636,8 +636,8 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
                               }}
                             >
                               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '800', color: '#991b1b', marginBottom: '4px' }}>
-                                <i className="fa-solid fa-scale-balanced" style={{ color: '#dc2626' }}></i>
-                                <span>Ý kiến phản biện từ hội đồng thẩm định:</span>
+                                <i className="fa-solid fa-clipboard-check" style={{ color: '#dc2626' }}></i>
+                                <span>Ý kiến nhận xét từ Ban Quản Trị (Admin):</span>
                               </div>
                               <div style={{ color: '#b91c1c', fontStyle: 'italic', marginBottom: '8px', lineHeight: 1.4, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
                                 "{course.rejection_reason || 'Nội dung chưa đạt chuẩn. Vui lòng cập nhật giáo trình và gửi duyệt lại.'}"
@@ -716,8 +716,8 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
                               <i className={course.is_resubmitted ? "fa-solid fa-arrows-rotate" : "fa-solid fa-hourglass-half"} style={{ color: course.is_resubmitted ? '#2563eb' : '#d97706' }}></i>
                               <span>
                                 {course.is_resubmitted
-                                  ? 'Đã gửi duyệt lại sau chỉnh sửa. Đang chờ hội đồng thẩm định đánh giá lại.'
-                                  : 'Khóa học đang chờ hội đồng thẩm định xét duyệt trước khi công khai cho học viên.'}
+                                  ? 'Đã gửi duyệt lại sau chỉnh sửa. Đang chờ Ban Quản Trị (Admin) đánh giá lại.'
+                                  : 'Khóa học đang chờ Ban Quản Trị (Admin) xét duyệt trước khi công khai cho học viên.'}
                               </span>
                             </div>
                           )}
@@ -891,11 +891,11 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
               <div>
                 <strong style={{ fontSize: '0.8rem', color: '#0284c7' }}>Chính sách Kiểm soát Chất lượng & Chống Spam:</strong>
                 <div style={{ marginTop: '2px', color: '#0c4a6e' }}>
-                  • Mỗi giảng viên được tạo tối đa <strong>5 khóa học mới/ngày</strong> để đảm bảo tiến độ thẩm định giáo trình.
+                  • Mỗi giảng viên được tạo tối đa <strong>5 khóa học mới/ngày</strong> để đảm bảo tiến độ kiểm duyệt giáo trình.
                   <br />
                   • Khoảng cách tối thiểu giữa 2 lần tạo là <strong>30 giây</strong> để tránh trùng lặp dữ liệu.
                   <br />
-                  • Khóa học mới sẽ được gửi tới Thẩm định viên/Admin duyệt trước khi công khai cho học viên.
+                  • Khóa học mới sẽ được gửi tới Ban Quản Trị (Admin) duyệt trước khi công khai cho học viên.
                 </div>
               </div>
             </div>
@@ -1496,7 +1496,7 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
                   {rejectionDetailModal.course.reviewed_by?.full_name && (
                     <span>
                       <i className="fa-solid fa-user-check" style={{ marginRight: '4px', color: '#0284c7' }}></i>
-                      Thẩm định viên: <strong style={{ color: '#0f172a' }}>{rejectionDetailModal.course.reviewed_by.full_name}</strong>
+                      Người duyệt: <strong style={{ color: '#0f172a' }}>{rejectionDetailModal.course.reviewed_by.full_name}</strong>
                     </span>
                   )}
                   {rejectionDetailModal.course.reviewed_at && (
@@ -1511,7 +1511,7 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
               {/* Nội dung phản biện chi tiết */}
               <div>
                 <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: '700', color: '#334155', marginBottom: '6px' }}>
-                  Nội dung phản biện và góp ý từ hội đồng thẩm định:
+                  Nội dung nhận xét và yêu cầu chỉnh sửa từ Ban Quản Trị (Admin):
                 </label>
                 <div
                   style={{
@@ -1540,7 +1540,7 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
                 </div>
                 <ul style={{ margin: 0, paddingLeft: '18px' }}>
                   <li>Bấm nút <strong>"Cập nhật giáo trình ngay"</strong> để chỉnh sửa các chương, bổ sung video bài giảng hoặc ngân hàng đề thi theo đúng góp ý ở trên.</li>
-                  <li>Sau khi hoàn tất chỉnh sửa, bấm <strong>"Gửi duyệt lại"</strong> để khóa học được thẩm định và xuất bản công khai lên hệ thống.</li>
+                  <li>Sau khi hoàn tất chỉnh sửa, bấm <strong>"Gửi duyệt lại"</strong> để khóa học được Ban Quản Trị duyệt và xuất bản công khai lên hệ thống.</li>
                 </ul>
               </div>
             </div>
