@@ -460,7 +460,7 @@ export default function TeacherQuizManagerView({ user, onOpenQuizImport }) {
             <span>QUẢN LÝ NGÂN HÀNG ĐỀ THI & CÂU HỎI (GIẢNG VIÊN)</span>
           </h2>
           <p className="page-subtitle">
-            Thiết kế bài kiểm tra trắc nghiệm, chỉnh sửa câu hỏi, đáp án đúng/sai, tích hợp AI Sinh đề tự động và Import từ Word/Excel.
+            Thiết kế bài kiểm tra trắc nghiệm, tự soạn câu hỏi, thiết lập đáp án đúng/sai và Import đề thi từ Word/Excel.
           </p>
         </div>
 
@@ -473,16 +473,6 @@ export default function TeacherQuizManagerView({ user, onOpenQuizImport }) {
           >
             <i className="fa-solid fa-plus"></i>
             <span>Tạo Đề Thi Mới</span>
-          </button>
-
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={() => setShowAIQuizModal(true)}
-            style={{ backgroundColor: '#7c3aed' }}
-          >
-            <i className="fa-solid fa-wand-magic-sparkles"></i>
-            <span>AI Sinh Đề Thi (UC_T4)</span>
           </button>
 
           <button

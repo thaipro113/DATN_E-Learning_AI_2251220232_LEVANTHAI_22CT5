@@ -295,9 +295,9 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
               setSelectedCourseForAIQuiz(null);
               setShowAIQuizModal(true);
             }}
-            style={{ backgroundColor: '#7c3aed' }}
+            style={{ backgroundColor: '#0284c7' }}
           >
-            <i className="fa-solid fa-wand-magic-sparkles"></i>
+            <i className="fa-solid fa-file-pen"></i>
             <span>Tạo đề thi mới</span>
           </button>
 
@@ -775,10 +775,10 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
                                 setSelectedCourseForAIQuiz(course);
                                 setShowAIQuizModal(true);
                               }}
-                              style={{ padding: '6px 12px', fontSize: '0.78rem', backgroundColor: '#7c3aed' }}
-                              title={`Tạo đề thi trắc nghiệm trực tiếp cho khóa "${course.title}"`}
+                              style={{ padding: '6px 12px', fontSize: '0.78rem', backgroundColor: '#0284c7' }}
+                              title={`Soạn đề thi trắc nghiệm trực tiếp cho khóa "${course.title}"`}
                             >
-                              <i className="fa-solid fa-wand-magic-sparkles"></i>
+                              <i className="fa-solid fa-file-pen"></i>
                             </button>
                           </div>
                         </div>
@@ -817,7 +817,7 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
         user={user}
       />
 
-      {/* Modal AI Quiz Generator cho Giáo Viên (UC_T4) */}
+      {/* Modal Soạn Đề Thi Trắc Nghiệm Thủ Công cho Giảng Viên */}
       <TeacherAIQuizModal
         isOpen={showAIQuizModal}
         onClose={() => {
@@ -826,7 +826,7 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
         }}
         onSaveSuccess={(msg) => {
           fetchTeacherCourses();
-          setToastMsg(typeof msg === 'string' ? msg : 'Đã tạo và lưu đề thi AI vào CSDL Ngân Hàng Đề Thi thành công!');
+          setToastMsg(typeof msg === 'string' ? msg : 'Đã tạo và lưu đề thi vào CSDL Ngân Hàng Đề Thi thành công!');
         }}
         courses={courses}
         initialCourse={selectedCourseForAIQuiz}
@@ -1392,24 +1392,6 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
             </form>
           </div>
         </div>
-      )}
-
-      {/* Modal Tạo đề thi cho Giảng viên (AI Sinh Đề & Lưu CSDL) */}
-      {showAIQuizModal && (
-        <TeacherAIQuizModal
-          isOpen={showAIQuizModal}
-          onClose={() => {
-            setShowAIQuizModal(false);
-            setSelectedCourseForAIQuiz(null);
-          }}
-          onSaveSuccess={() => {
-            setShowAIQuizModal(false);
-            setSelectedCourseForAIQuiz(null);
-            setToastMsg('Đã tạo và lưu đề thi thành công vào CSDL!');
-          }}
-          courses={courses}
-          initialCourse={selectedCourseForAIQuiz}
-        />
       )}
 
       {/* Modal Xem Chi Tiết Góp Ý Phản Biện & Từ Chối Khóa Học */}

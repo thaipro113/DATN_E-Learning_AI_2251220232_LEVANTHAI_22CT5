@@ -634,11 +634,11 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
                     <button
                       className="btn-outline"
                       onClick={() => setAiQuizConfig({ course: courseDetail, scope: 'COURSE' })}
-                      style={{ fontSize: '0.8rem', padding: '6px 12px', backgroundColor: '#f5f3ff', color: '#7c3aed', borderColor: '#d8b4fe', fontWeight: '700' }}
-                      title="AI Sinh đề thi trắc nghiệm tổng hợp toàn bộ khóa học"
+                      style={{ fontSize: '0.8rem', padding: '6px 12px', backgroundColor: '#f0f9ff', color: '#0284c7', borderColor: '#bae6fd', fontWeight: '700' }}
+                      title="Soạn đề thi trắc nghiệm tổng hợp toàn bộ khóa học"
                     >
-                      <i className="fa-solid fa-wand-magic-sparkles"></i>
-                      <span>AI Sinh đề (Toàn khóa)</span>
+                      <i className="fa-solid fa-file-pen"></i>
+                      <span>Tạo đề thi (Toàn khóa)</span>
                     </button>
 
                     <button
@@ -1241,11 +1241,11 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
                         <button
                           className="btn-outline"
                           onClick={() => setAiQuizConfig({ course: courseDetail, chapter: ch, scope: 'CHAPTER' })}
-                          style={{ fontSize: '0.75rem', padding: '4px 10px', backgroundColor: '#f5f3ff', color: '#7c3aed', borderColor: '#d8b4fe', fontWeight: '700' }}
-                          title="AI Sinh đề thi trắc nghiệm kiểm tra cho chương này"
+                          style={{ fontSize: '0.75rem', padding: '4px 10px', backgroundColor: '#f0f9ff', color: '#0284c7', borderColor: '#bae6fd', fontWeight: '700' }}
+                          title="Soạn đề thi trắc nghiệm kiểm tra cho chương này"
                         >
-                          <i className="fa-solid fa-wand-magic-sparkles"></i>
-                          <span>AI Sinh đề</span>
+                          <i className="fa-solid fa-file-pen"></i>
+                          <span>Tạo đề chương</span>
                         </button>
 
                         <button
@@ -1535,10 +1535,10 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
                               <button
                                 className="btn-outline"
                                 onClick={() => setAiQuizConfig({ course: courseDetail, chapter: ch, lesson: les, scope: 'LESSON' })}
-                                style={{ fontSize: '0.75rem', padding: '4px 8px', backgroundColor: '#f5f3ff', color: '#7c3aed', borderColor: '#d8b4fe' }}
-                                title="AI Sinh bài tập trắc nghiệm cho bài học này"
+                                style={{ fontSize: '0.75rem', padding: '4px 8px', backgroundColor: '#f0f9ff', color: '#0284c7', borderColor: '#bae6fd' }}
+                                title="Soạn bài tập trắc nghiệm cho bài học này"
                               >
-                                <i className="fa-solid fa-wand-magic-sparkles"></i>
+                                <i className="fa-solid fa-file-pen"></i>
                               </button>
 
                               <button
