@@ -523,24 +523,11 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
   // 1. Kiểm tra đã học xong 100% tất cả các bài học trong toàn bộ các chương chưa
   const areAllLessonsCompleted =
     allLessons.length > 0 &&
-    allLessons.every((l) => completedLessonIds.includes(l.id));
+    allLessons.every((l) => completedLessonIds.some((cid) => String(cid) === String(l.id)));
 
-  // 2. Danh sách bài tập trắc nghiệm gắn với bài học hoặc chương (không tính đề thi toàn khóa)
-  const lessonAndChapterQuizzes = courseQuizzes.filter(
-    (q) => q.lesson || q.lesson_id || q.chapter || q.chapter_id
-  );
-
-  // 3. Kiểm tra đã hoàn thành toàn bộ bài tập của khóa chưa (đã nộp bài)
-  const areAllExercisesCompleted =
-    lessonAndChapterQuizzes.length === 0 ||
-    lessonAndChapterQuizzes.every((q) => {
-      const bestAttempt = getQuizBestAttempt(q.id);
-      return bestAttempt !== null;
-    });
-
-  // 4. Điều kiện hiển thị ĐỀ THI TOÀN KHÓA:
-  // Học viên phải học hết toàn bộ các chương và các bài tập của khóa đó mới hiển thị
-  const isEligibleForFinalExam = areAllLessonsCompleted && areAllExercisesCompleted;
+  // 2. Điều kiện mở khóa & hiển thị ĐỀ THI TOÀN KHÓA:
+  // Học viên hoàn thành 100% các bài học trong toàn bộ các chương sẽ tự động mở khóa Đề thi cuối khóa
+  const isEligibleForFinalExam = areAllLessonsCompleted;
 
   // 5. Danh sách đề thi toàn khóa
   const generalCourseQuizzes = getGeneralCourseQuizzes();
@@ -1017,49 +1004,55 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
             </div>
           </div>
 
-          {/* Tab Controls (Styled Pills like Header Nav) */}
+          {/* Tab Controls (Styled Pills - căn chuẩn đều khung trên cả PC & Mobile) */}
           <div className="tab-control-pills">
             <button
               className={`tab-pill-btn ${activeTab === 'content' ? 'active' : ''}`}
               onClick={() => setActiveTab('content')}
+              title="Nội dung bài học"
             >
               <i className="fa-solid fa-book-open"></i>
-              <span>Nội dung bài học</span>
+              <span>Nội dung</span>
             </button>
             <button
               className={`tab-pill-btn ${activeTab === 'materials' ? 'active' : ''}`}
               onClick={() => setActiveTab('materials')}
+              title="Tài liệu đính kèm"
             >
               <i className="fa-solid fa-paperclip"></i>
-              <span>Tài liệu đính kèm ({currentMaterials.length})</span>
+              <span>Tài liệu ({currentMaterials.length})</span>
             </button>
             <button
               className={`tab-pill-btn ${activeTab === 'notes' ? 'active' : ''}`}
               onClick={() => setActiveTab('notes')}
+              title="Ghi chú cá nhân"
             >
               <i className="fa-solid fa-pen-to-square"></i>
-              <span>Ghi chú cá nhân ({notesList.length})</span>
+              <span>Ghi chú ({notesList.length})</span>
             </button>
             <button
               className={`tab-pill-btn ${activeTab === 'quizzes' ? 'active' : ''}`}
               onClick={() => setActiveTab('quizzes')}
+              title="Bài tập & Đề thi"
             >
               <i className="fa-solid fa-clipboard-question"></i>
-              <span>Bài tập & Đề thi ({currentLessonQuizzes.length})</span>
+              <span>Bài tập ({currentLessonQuizzes.length})</span>
             </button>
             <button
               className={`tab-pill-btn ${activeTab === 'flashcards' ? 'active' : ''}`}
               onClick={() => setActiveTab('flashcards')}
+              title="Từ vựng Flashcards"
             >
               <i className="fa-solid fa-layer-group"></i>
-              <span>Từ vựng Flashcards ({courseFlashcards.length})</span>
+              <span>Flashcards ({courseFlashcards.length})</span>
             </button>
             <button
               className={`tab-pill-btn ${activeTab === 'reviews' ? 'active' : ''}`}
               onClick={() => setActiveTab('reviews')}
+              title="Đánh giá khóa học"
             >
-              <i className="fa-solid fa-star" style={{ color: activeTab === 'reviews' ? '#f59e0b' : undefined }}></i>
-              <span>Đánh giá khóa học (★ {(Number(courseReviewsData.average_rating) || 5.0).toFixed(1)})</span>
+              <i className="fa-solid fa-star" style={{ color: activeTab === 'reviews' ? '#fde047' : '#f59e0b' }}></i>
+              <span>Đánh giá ({(Number(courseReviewsData.average_rating) || 5.0).toFixed(1)})</span>
             </button>
           </div>
 
@@ -2296,7 +2289,7 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
                 )}
 
                 {/* Score Summary Box */}
-                <div style={{ display: 'grid', gridTemplateColumns: '130px 1fr', gap: '20px', alignItems: 'center', padding: '18px 24px', backgroundColor: 'var(--bg-subtle)', borderRadius: '12px', border: '1px solid var(--border-color)', marginBottom: '20px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '16px', alignItems: 'center', padding: '16px 18px', backgroundColor: 'var(--bg-subtle)', borderRadius: '12px', border: '1px solid var(--border-color)', marginBottom: '20px' }}>
                   <div style={{ textAlign: 'center' }}>
                     <div style={{ fontSize: '2.6rem', fontWeight: '900', color: 'var(--text-main)', lineHeight: '1' }}>
                       {(Number(courseReviewsData.average_rating) || 5.0).toFixed(1)}

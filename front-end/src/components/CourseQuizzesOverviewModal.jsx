@@ -364,7 +364,7 @@ export default function CourseQuizzesOverviewModal({
                     >
                       <i className="fa-solid fa-circle-info" style={{ color: '#d97706' }}></i>
                       <span>
-                        Bạn cần học hết toàn bộ các chương và hoàn thành các bài tập trong khóa để mở khóa Đề thi toàn khóa.
+                        Bạn cần hoàn thành toàn bộ các bài học trong khóa để mở khóa Đề thi toàn khóa.
                       </span>
                     </div>
                   )}
