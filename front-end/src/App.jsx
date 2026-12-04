@@ -1,41 +1,40 @@
 import React, { useState, useEffect } from 'react';
 import logoImg from './assets/Logo_TL_English.png';
-import Header from './components/Header';
-import HeroBanner from './components/HeroBanner';
-import StudentBentoDashboard from './components/StudentBentoDashboard';
-import RecommendedCoursesSection from './components/RecommendedCoursesSection';
-import ContinueLearningSection from './components/ContinueLearningSection';
-import CourseCatalogView from './components/CourseCatalogView';
-import MyLearningView from './components/MyLearningView';
-import QuizExamView from './components/QuizExamView';
-import AdaptivePathView from './components/AdaptivePathView';
-import AISpeakingPracticeView from './components/AISpeakingPracticeView';
-import SkillGapsView from './components/SkillGapsView';
-import TeacherDashboardView from './components/TeacherDashboardView';
-import TeacherQuizManagerView from './components/TeacherQuizManagerView';
-import FloatingAITutor from './components/FloatingAITutor';
-import QuizImportModal from './components/QuizImportModal';
-import MobileBottomNav from './components/MobileBottomNav';
-import AuthModal from './components/AuthModal';
-import UserProfileModal from './components/UserProfileModal';
-import AuthPageView from './components/AuthPageView';
-import UserProfileView from './components/UserProfileView';
-import CertificateVerifyView from './components/CertificateVerifyView';
-import GuestUdemyHomeView from './components/GuestUdemyHomeView';
-import CourseDetailModal from './components/CourseDetailModal';
-import CourseDetailFullView from './components/CourseDetailFullView';
-import PaymentCheckoutModal from './components/PaymentCheckoutModal';
-import AdminDashboardView from './components/AdminDashboardView';
-import CourseReviewerDashboardView from './components/CourseReviewerDashboardView';
-import FlashcardStudyView from './components/FlashcardStudyView';
-import TeacherFlashcardManager from './components/TeacherFlashcardManager';
-import AICommunicationView from './components/AICommunicationView';
-import AIRoadmapView from './components/AIRoadmapView';
-import ErrorBoundary from './components/ErrorBoundary';
+import Header from './components/common/Header';
+import HeroBanner from './components/common/HeroBanner';
+import StudentBentoDashboard from './components/student/StudentBentoDashboard';
+import RecommendedCoursesSection from './components/student/RecommendedCoursesSection';
+import ContinueLearningSection from './components/student/ContinueLearningSection';
+import CourseCatalogView from './components/student/CourseCatalogView';
+import MyLearningView from './components/student/MyLearningView';
+import QuizExamView from './components/student/QuizExamView';
+import AdaptivePathView from './components/student/AdaptivePathView';
+import AISpeakingPracticeView from './components/student/AISpeakingPracticeView';
+import SkillGapsView from './components/student/SkillGapsView';
+import TeacherDashboardView from './components/teacher/TeacherDashboardView';
+import TeacherQuizManagerView from './components/teacher/TeacherQuizManagerView';
+import FloatingAITutor from './components/student/FloatingAITutor';
+import QuizImportModal from './components/teacher/QuizImportModal';
+import MobileBottomNav from './components/common/MobileBottomNav';
+import AuthModal from './components/common/AuthModal';
+import UserProfileModal from './components/common/UserProfileModal';
+import AuthPageView from './components/common/AuthPageView';
+import UserProfileView from './components/common/UserProfileView';
+import CertificateVerifyView from './components/student/CertificateVerifyView';
+import GuestUdemyHomeView from './components/common/GuestUdemyHomeView';
+import CourseDetailModal from './components/student/CourseDetailModal';
+import CourseDetailFullView from './components/student/CourseDetailFullView';
+import PaymentCheckoutModal from './components/student/PaymentCheckoutModal';
+import AdminDashboardView from './components/admin/AdminDashboardView';
+import FlashcardStudyView from './components/student/FlashcardStudyView';
+import TeacherFlashcardManager from './components/teacher/TeacherFlashcardManager';
+import AICommunicationView from './components/student/AICommunicationView';
+import AIRoadmapView from './components/student/AIRoadmapView';
+import ErrorBoundary from './components/common/ErrorBoundary';
 import { recordStudyActivity } from './utils/streakCalculator';
 import { syncFlashcardsFromDatabase } from './utils/flashcardStorage';
-import Footer from './components/Footer';
-import FloatingContactWidget from './components/FloatingContactWidget';
+import Footer from './components/common/Footer';
+import FloatingContactWidget from './components/common/FloatingContactWidget';
 import { cleanCourseTitle } from './utils/media';
 import { authAPI, recommendationAPI, courseAPI, learningAPI, assessmentAPI, aiAPI } from './services/api';
 
@@ -50,7 +49,7 @@ export default function App() {
     const validTabs = [
       'dashboard', 'courses', 'learning', 'quizzes', 'speaking', 'ai_speaking', 'path', 'skills', 
       'flashcards', 'ai_coach', 'ai_roadmap', 'roadmap', 'teacher_dashboard', 'teacher_quizzes', 'admin_dashboard', 
-      'reviewer_dashboard', 'cert_verify', 'login', 'register', 'profile'
+      'cert_verify', 'login', 'register', 'profile'
     ];
     return { tab: validTabs.includes(rawHash) ? rawHash : 'dashboard', slug: null };
   };
@@ -63,9 +62,6 @@ export default function App() {
         const u = JSON.parse(savedUser);
         if (u.role === 'ADMIN' && (initialRoute.tab === 'dashboard' || !initialRoute.tab)) {
           return 'admin_dashboard';
-        }
-        if (u.role === 'REVIEWER' && (initialRoute.tab === 'dashboard' || !initialRoute.tab)) {
-          return 'reviewer_dashboard';
         }
       } catch (e) {}
     }
@@ -127,9 +123,6 @@ export default function App() {
             localStorage.setItem('user_info', JSON.stringify(liveUser));
             if (liveUser.role === 'ADMIN' && (window.location.hash === '#/dashboard' || window.location.hash === '#dashboard' || !window.location.hash)) {
               setCurrentTab('admin_dashboard');
-            }
-            if (liveUser.role === 'REVIEWER' && (window.location.hash === '#/dashboard' || window.location.hash === '#dashboard' || !window.location.hash)) {
-              setCurrentTab('reviewer_dashboard');
             }
           }
         } catch (err) {
@@ -312,8 +305,6 @@ export default function App() {
         setCurrentTab('admin_dashboard');
       } else if (loggedInUser.role === 'TEACHER') {
         setCurrentTab('teacher_dashboard');
-      } else if (loggedInUser.role === 'REVIEWER') {
-        setCurrentTab('reviewer_dashboard');
       } else {
         setCurrentTab('dashboard');
       }
@@ -356,10 +347,8 @@ export default function App() {
       setIsAuthModalOpen(true);
       return;
     }
-    const targetTab = (user?.role === 'ADMIN' && tab === 'dashboard') 
-      ? 'admin_dashboard' 
-      : (user?.role === 'REVIEWER' && tab === 'dashboard')
-      ? 'reviewer_dashboard'
+    const targetTab = (user?.role === 'ADMIN' && tab === 'dashboard')
+      ? 'admin_dashboard'
       : tab;
     setCurrentTab(targetTab);
     setIsMobileDrawerOpen(false);
@@ -392,7 +381,6 @@ export default function App() {
     teacher_dashboard: 'Studio Giảng dạy',
     teacher_quizzes: 'Quản lý Đề thi',
     admin_dashboard: 'Quản trị Hệ thống',
-    reviewer_dashboard: 'Cổng Thẩm Định Khóa Học',
     cert_verify: 'Tra cứu Chứng chỉ số',
     login: 'Đăng nhập',
     register: 'Đăng ký tài khoản',
@@ -402,7 +390,7 @@ export default function App() {
   // Tự động chuyển hướng nếu vào #/login hoặc #/register khi ĐÃ ĐĂNG NHẬP
   useEffect(() => {
     if (isLoggedIn && (currentTab === 'login' || currentTab === 'register')) {
-      handleSelectTab(user?.role === 'TEACHER' ? 'teacher_dashboard' : user?.role === 'ADMIN' ? 'admin_dashboard' : user?.role === 'REVIEWER' ? 'reviewer_dashboard' : 'dashboard');
+      handleSelectTab(user?.role === 'TEACHER' ? 'teacher_dashboard' : user?.role === 'ADMIN' ? 'admin_dashboard' : 'dashboard');
     }
   }, [isLoggedIn, currentTab, user?.role]);
 
@@ -534,11 +522,11 @@ export default function App() {
                       fontWeight: '800',
                       padding: '1px 6px',
                       borderRadius: '4px',
-                      backgroundColor: user.role === 'ADMIN' ? '#fee2e2' : user.role === 'TEACHER' ? '#e0f2fe' : user.role === 'REVIEWER' ? '#fef3c7' : '#ecfdf5',
-                      color: user.role === 'ADMIN' ? '#b91c1c' : user.role === 'TEACHER' ? '#0369a1' : user.role === 'REVIEWER' ? '#b45309' : '#047857',
+                      backgroundColor: user.role === 'ADMIN' ? '#fee2e2' : user.role === 'TEACHER' ? '#e0f2fe' : '#ecfdf5',
+                      color: user.role === 'ADMIN' ? '#b91c1c' : user.role === 'TEACHER' ? '#0369a1' : '#047857',
                     }}
                   >
-                    {user.role === 'ADMIN' ? 'QUẢN TRỊ VIÊN' : user.role === 'TEACHER' ? 'GIẢNG VIÊN' : user.role === 'REVIEWER' ? 'THẨM ĐỊNH VIÊN' : 'HỌC VIÊN'}
+                    {user.role === 'ADMIN' ? 'QUẢN TRỊ VIÊN' : user.role === 'TEACHER' ? 'GIẢNG VIÊN' : 'HỌC VIÊN'}
                   </span>
                   {user.level && (
                     <span style={{ fontSize: '0.66rem', fontWeight: '700', color: '#0284c7' }}>
@@ -712,28 +700,6 @@ export default function App() {
               </>
             )}
 
-            {/* Dành cho THẨM ĐỊNH VIÊN (REVIEWER) */}
-            {isLoggedIn && user.role === 'REVIEWER' && (
-              <>
-                <button
-                  className={`nav-link ${currentTab === 'reviewer_dashboard' || currentTab === 'dashboard' ? 'active' : ''}`}
-                  onClick={() => handleSelectTab('reviewer_dashboard')}
-                  style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 12px', borderRadius: '10px', textAlign: 'left', width: '100%' }}
-                >
-                  <i className="fa-solid fa-shield-halved" style={{ width: '18px', textAlign: 'center', color: currentTab === 'reviewer_dashboard' ? '#0284c7' : '#64748b' }}></i>
-                  <span>Không gian Thẩm định</span>
-                </button>
-
-                <button
-                  className={`nav-link ${currentTab === 'courses' ? 'active' : ''}`}
-                  onClick={() => handleSelectTab('courses')}
-                  style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '9px 12px', borderRadius: '10px', textAlign: 'left', width: '100%' }}
-                >
-                  <i className="fa-solid fa-book-open" style={{ width: '18px', textAlign: 'center', color: currentTab === 'courses' ? '#0284c7' : '#64748b' }}></i>
-                  <span>Khóa học</span>
-                </button>
-              </>
-            )}
           </div>
         </div>
 
@@ -807,10 +773,10 @@ export default function App() {
       </div>
 
       {/* 2. Main Content Area */}
-      <main className={`main-content ${currentTab === 'admin_dashboard' || currentTab === 'reviewer_dashboard' || (user?.role === 'ADMIN' && currentTab === 'dashboard') || (user?.role === 'REVIEWER' && (currentTab === 'dashboard' || currentTab === 'flashcards' || currentTab === 'reviewer_dashboard')) ? 'full-width-admin' : ''}`}>
+      <main className={`main-content ${currentTab === 'admin_dashboard' || (user?.role === 'ADMIN' && currentTab === 'dashboard') ? 'full-width-admin' : ''}`}>
         <ErrorBoundary>
         {/* Breadcrumb Bar with Back Button when in Subviews */}
-        {currentTab !== 'dashboard' && currentTab !== 'teacher_dashboard' && currentTab !== 'admin_dashboard' && currentTab !== 'reviewer_dashboard' && currentTab !== 'course_detail' && currentTab !== 'login' && currentTab !== 'register' && currentTab !== 'profile' && !(user?.role === 'ADMIN' && currentTab === 'dashboard') && !(user?.role === 'REVIEWER' && (currentTab === 'dashboard' || currentTab === 'flashcards' || currentTab === 'reviewer_dashboard')) && (
+        {currentTab !== 'dashboard' && currentTab !== 'teacher_dashboard' && currentTab !== 'admin_dashboard' && currentTab !== 'course_detail' && currentTab !== 'login' && currentTab !== 'register' && currentTab !== 'profile' && !(user?.role === 'ADMIN' && currentTab === 'dashboard') && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '14px', flexWrap: 'wrap', gap: '8px' }}>
             {/* Nút Quay lại thông minh theo ngữ cảnh */}
             {currentTab === 'learning' ? (
@@ -1174,26 +1140,6 @@ export default function App() {
           </>
         )}
 
-        {/* ==================== D. REVIEWER VIEWS ==================== */}
-        {isLoggedIn && user?.role === 'REVIEWER' && currentTab !== 'course_detail' && !['login', 'register', 'profile'].includes(currentTab) && (
-          <>
-            {(currentTab === 'reviewer_dashboard' || currentTab === 'dashboard') && (
-              <CourseReviewerDashboardView
-                user={user}
-                onBackToDashboard={() => handleSelectTab('reviewer_dashboard')}
-                initialTab="courses"
-              />
-            )}
-
-            {currentTab === 'flashcards' && (
-              <CourseReviewerDashboardView
-                user={user}
-                onBackToDashboard={() => handleSelectTab('reviewer_dashboard')}
-                initialTab="flashcards"
-              />
-            )}
-          </>
-        )}
         </ErrorBoundary>
       </main>
 
@@ -1246,13 +1192,13 @@ export default function App() {
         }}
       />
 
-      {/* 9. Site Footer (Ẩn trong giao diện Quản trị Admin và Reviewer Portal) */}
-      {user?.role !== 'ADMIN' && user?.role !== 'REVIEWER' && currentTab !== 'admin_dashboard' && currentTab !== 'reviewer_dashboard' && (
+      {/* 9. Site Footer (Ẩn trong giao diện Quản trị Admin) */}
+      {user?.role !== 'ADMIN' && currentTab !== 'admin_dashboard' && (
         <Footer onSelectTab={handleSelectTab} currentTab={currentTab} />
       )}
 
-      {/* 10. Floating Quick Contact Stack (Zalo, FB Messenger, Hotline, Scroll Top) - Ẩn hoàn toàn trong Admin và Reviewer */}
-      {user?.role !== 'ADMIN' && user?.role !== 'REVIEWER' && currentTab !== 'admin_dashboard' && currentTab !== 'reviewer_dashboard' && (
+      {/* 10. Floating Quick Contact Stack (Zalo, FB Messenger, Hotline, Scroll Top) - Ẩn hoàn toàn trong Admin */}
+      {user?.role !== 'ADMIN' && currentTab !== 'admin_dashboard' && (
         <FloatingContactWidget onOpenAITutor={() => setIsAITutorModalOpen(true)} />
       )}
 
