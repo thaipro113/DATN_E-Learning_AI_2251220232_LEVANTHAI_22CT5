@@ -3,9 +3,12 @@ from drf_spectacular.types import OpenApiTypes
 from .serializers import (
     RegisterSerializer,
     LoginSerializer,
+    VerifyOTPSerializer,
+    ResendOTPSerializer,
     UpdateProfileSerializer,
     ChangePasswordSerializer,
     AuthResponseSerializer,
+    RegisterPendingResponseSerializer,
     UserResponseSerializer,
     TokenResponseSerializer,
     AdminUserUpdateSerializer
@@ -14,12 +17,41 @@ from .serializers import (
 # Schema Đăng ký
 register_schema = extend_schema(
     tags=['Authentication'],
-    summary='Đăng ký tài khoản mới',
-    description='Cho phép Học viên (STUDENT) hoặc Giáo viên (TEACHER) đăng ký tài khoản mới. Trả về thông tin user và cặp Token JWT.',
+    summary='Đăng ký tài khoản mới và gửi mã OTP 6 số',
+    description='Đăng ký tài khoản Học viên (STUDENT) ở trạng thái chờ xác thực và gửi mã OTP 6 chữ số về email.',
     request=RegisterSerializer,
     responses={
-        201: OpenApiResponse(description='Đăng ký thành công', response=AuthResponseSerializer),
-        400: OpenApiResponse(description='Dữ liệu không hợp lệ hoặc Email đã tồn tại')
+        201: OpenApiResponse(description='Đăng ký thành công, đã gửi OTP', response=RegisterPendingResponseSerializer),
+        400: OpenApiResponse(description='Dữ liệu không hợp lệ hoặc Email đã được đăng ký'),
+        429: OpenApiResponse(description='Yêu cầu gửi OTP quá nhanh'),
+        503: OpenApiResponse(description='Lỗi hệ thống gửi email')
+    }
+)
+
+# Schema Xác thực OTP
+verify_otp_schema = extend_schema(
+    tags=['Authentication'],
+    summary='Xác thực mã OTP 6 chữ số',
+    description='Xác thực mã OTP đã gửi về email sau khi đăng ký. Thành công sẽ kích hoạt tài khoản và trả về JWT Tokens.',
+    request=VerifyOTPSerializer,
+    responses={
+        200: OpenApiResponse(description='Xác thực OTP thành công', response=AuthResponseSerializer),
+        400: OpenApiResponse(description='Mã OTP sai, sai định dạng hoặc đã hết hạn'),
+        429: OpenApiResponse(description='Nhập sai mã OTP vượt quá số lần cho phép')
+    }
+)
+
+# Schema Gửi lại OTP
+resend_otp_schema = extend_schema(
+    tags=['Authentication'],
+    summary='Gửi lại mã OTP 6 chữ số',
+    description='Gửi lại mã OTP mới về email chưa xác thực (cooldown 60 giây, tối đa 5 lần/giờ).',
+    request=ResendOTPSerializer,
+    responses={
+        200: OpenApiResponse(description='Gửi lại mã OTP thành công', response=RegisterPendingResponseSerializer),
+        400: OpenApiResponse(description='Email không hợp lệ hoặc đã xác thực trước đó'),
+        429: OpenApiResponse(description='Chưa hết thời gian chờ hoặc vượt giới hạn gửi lại'),
+        503: OpenApiResponse(description='Lỗi hệ thống gửi email')
     }
 )
 
@@ -27,11 +59,13 @@ register_schema = extend_schema(
 login_schema = extend_schema(
     tags=['Authentication'],
     summary='Đăng nhập tài khoản',
-    description='Xác thực qua Email và Password. Trả về Token JWT (Access Token & Refresh Token) và thông tin người dùng.',
+    description='Xác thực qua Email và Password. Có chống brute-force và kiểm tra xác thực email.',
     request=LoginSerializer,
     responses={
         200: OpenApiResponse(description='Đăng nhập thành công', response=AuthResponseSerializer),
-        400: OpenApiResponse(description='Sai email/mật khẩu hoặc tài khoản bị khóa')
+        400: OpenApiResponse(description='Sai email hoặc mật khẩu'),
+        403: OpenApiResponse(description='Email chưa xác thực OTP hoặc tài khoản bị Admin khóa'),
+        429: OpenApiResponse(description='Tài khoản tạm khóa do nhập sai mật khẩu quá nhiều lần')
     }
 )
 

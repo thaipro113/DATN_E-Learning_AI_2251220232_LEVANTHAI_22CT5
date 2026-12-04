@@ -36,7 +36,7 @@ import { syncFlashcardsFromDatabase } from './utils/flashcardStorage';
 import Footer from './components/common/Footer';
 import FloatingContactWidget from './components/common/FloatingContactWidget';
 import { cleanCourseTitle } from './utils/media';
-import { authAPI, recommendationAPI, courseAPI, learningAPI, assessmentAPI, aiAPI } from './services/api';
+import { authAPI, recommendationAPI, courseAPI, learningAPI, assessmentAPI, aiAPI, saveUserInfoSafely } from './services/api';
 
 export default function App() {
   // Phân tích URL hash (hỗ trợ cả các tab chính và đường dẫn trực tiếp #/courses/:slug)
@@ -120,7 +120,7 @@ export default function App() {
           if (liveUser) {
             setUser(liveUser);
             setIsLoggedIn(true);
-            localStorage.setItem('user_info', JSON.stringify(liveUser));
+            saveUserInfoSafely(liveUser);
             if (liveUser.role === 'ADMIN' && (window.location.hash === '#/dashboard' || window.location.hash === '#dashboard' || !window.location.hash)) {
               setCurrentTab('admin_dashboard');
             }
@@ -283,7 +283,7 @@ export default function App() {
   const handleLoginSuccess = async (loggedInUser) => {
     setIsLoggedIn(true);
     setUser(loggedInUser);
-    localStorage.setItem('user_info', JSON.stringify(loggedInUser));
+    saveUserInfoSafely(loggedInUser);
 
     // Nếu trước đó người dùng bấm Ghi danh khi chưa đăng nhập
     if (pendingEnrollCourse) {
@@ -331,7 +331,7 @@ export default function App() {
   const handleSwitchRole = (newRole) => {
     const updatedUser = { ...user, role: newRole };
     setUser(updatedUser);
-    localStorage.setItem('user_info', JSON.stringify(updatedUser));
+    saveUserInfoSafely(updatedUser);
 
     if (newRole === 'ADMIN') {
       setCurrentTab('admin_dashboard');
@@ -545,7 +545,7 @@ export default function App() {
             </div>
 
             {/* Dành cho HỌC VIÊN hoặc KHÁCH CHƯA ĐĂNG NHẬP */}
-            {(!isLoggedIn || user.role === 'STUDENT') && (
+            {(!isLoggedIn || user?.role === 'STUDENT') && (
               <>
                 <button
                   className={`nav-link ${currentTab === 'dashboard' ? 'active' : ''}`}
@@ -628,7 +628,7 @@ export default function App() {
             )}
 
             {/* Dành cho GIẢNG VIÊN (TEACHER) */}
-            {isLoggedIn && user.role === 'TEACHER' && (
+            {isLoggedIn && user?.role === 'TEACHER' && (
               <>
                 <button
                   className={`nav-link ${currentTab === 'teacher_dashboard' ? 'active' : ''}`}
@@ -669,7 +669,7 @@ export default function App() {
             )}
 
             {/* Dành cho QUẢN TRỊ VIÊN (ADMIN) */}
-            {isLoggedIn && user.role === 'ADMIN' && (
+            {isLoggedIn && user?.role === 'ADMIN' && (
               <>
                 <button
                   className={`nav-link ${currentTab === 'admin_dashboard' || currentTab === 'dashboard' ? 'active' : ''}`}
@@ -1206,7 +1206,7 @@ export default function App() {
       <MobileBottomNav
         currentTab={currentTab}
         onSelectTab={handleSelectTab}
-        role={isLoggedIn ? user.role : 'STUDENT'}
+        role={isLoggedIn ? (user?.role || 'STUDENT') : 'STUDENT'}
       />
     </div>
   );

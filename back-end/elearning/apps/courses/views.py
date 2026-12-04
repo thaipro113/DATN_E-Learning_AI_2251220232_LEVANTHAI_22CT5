@@ -1034,3 +1034,27 @@ class CourseReviewListCreateAPIView(APIView):
             status_code=status.HTTP_201_CREATED if created else status.HTTP_200_OK
         )
 
+
+class CourseReviewAdminDeleteAPIView(APIView):
+    """
+    API dành cho Quản trị viên (Admin) xóa đánh giá không phù hợp / spam của khóa học.
+    DELETE /api/v1/courses/<course_id>/reviews/<review_id>/
+    """
+    permission_classes = [IsAdminUserRole]
+
+    def delete(self, request, course_id, review_id):
+        try:
+            review = CourseReview.objects.get(id=review_id, course_id=course_id)
+        except CourseReview.DoesNotExist:
+            return error_response(
+                message="Không tìm thấy đánh giá yêu cầu.",
+                status_code=status.HTTP_404_NOT_FOUND
+            )
+
+        review.delete()
+        return success_response(
+            message="Đã xóa đánh giá khóa học thành công!",
+            status_code=status.HTTP_200_OK
+        )
+
+

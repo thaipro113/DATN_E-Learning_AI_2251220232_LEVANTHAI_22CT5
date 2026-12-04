@@ -13,6 +13,7 @@ export default function CourseCatalogView({
   isLoggedIn,
   onOpenAuthModal,
 }) {
+  const isNewOrGuest = !isLoggedIn || !Array.isArray(myCourses) || myCourses.length === 0;
   // Mặc định luôn mở tab 'Tất cả khóa học' khi truy cập hoặc F5 trang Danh mục Khóa học
   const [activeCatalogTab, setActiveCatalogTab] = useState('ALL');
   const [selectedLevel, setSelectedLevel] = useState('ALL');

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { authAPI } from '../../services/api';
+import { authAPI, saveUserInfoSafely } from '../../services/api';
 import birdStudentImg from '../../assets/Bird_Student.png';
+import OtpVerificationStep from './OtpVerificationStep';
 
 export default function AuthPageView({ initialMode = 'login', onLoginSuccess, onNavigate }) {
   const [isRegisterMode, setIsRegisterMode] = useState(initialMode === 'register');
@@ -27,20 +28,57 @@ export default function AuthPageView({ initialMode = 'login', onLoginSuccess, on
   const [successMsg, setSuccessMsg] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
+  // OTP verification step state
+  const [otpStep, setOtpStep] = useState(null);
+
   useEffect(() => {
     setIsRegisterMode(initialMode === 'register');
     setErrorMsg('');
     setSuccessMsg('');
+    setOtpStep(null);
   }, [initialMode]);
 
   const handleModeSwitch = (registerMode) => {
     setIsRegisterMode(registerMode);
     setErrorMsg('');
     setSuccessMsg('');
+    setOtpStep(null);
     if (onNavigate) {
       onNavigate(registerMode ? 'register' : 'login');
     } else {
       window.location.hash = registerMode ? '#/register' : '#/login';
+    }
+  };
+
+  const persistSessionAndEnter = (userObj, tokens, successText = '') => {
+    const accessToken = tokens?.access;
+    const refreshToken = tokens?.refresh;
+    try {
+      if (accessToken) localStorage.setItem('access_token', accessToken);
+      if (refreshToken) localStorage.setItem('refresh_token', refreshToken);
+    } catch (storageErr) {
+      console.warn('Could not persist auth tokens to localStorage:', storageErr);
+    }
+    if (userObj) saveUserInfoSafely(userObj);
+
+    const finalUser = userObj || {
+      email,
+      full_name: fullName || 'Học viên',
+      role,
+      level: targetLevel,
+      phone_number: phoneNumber,
+      bio,
+      avatar_url: avatarUrl,
+    };
+
+    if (successText) {
+      setOtpStep(null);
+      setSuccessMsg(successText);
+      setTimeout(() => {
+        onLoginSuccess(finalUser);
+      }, 700);
+    } else {
+      onLoginSuccess(finalUser);
     }
   };
 
@@ -101,45 +139,73 @@ export default function AuthPageView({ initialMode = 'login', onLoginSuccess, on
 
         const regRes = await authAPI.register(payload);
         const regData = regRes.data?.data || regRes.data;
+
+        if (regData?.requires_verification) {
+          setOtpStep({
+            email: regData.email || payload.email,
+            expiresIn: regData.otp_expires_in ?? 300,
+            cooldown: regData.resend_cooldown ?? 60,
+            notice:
+              regRes.data?.message ||
+              'Đăng ký thành công! Vui lòng nhập mã OTP 6 số được gửi tới email của bạn.',
+          });
+          return;
+        }
+
         const tokens = regData?.tokens || regData;
         const userObj = regData?.user || regData;
-
-        if (tokens?.access) localStorage.setItem('access_token', tokens.access);
-        if (tokens?.refresh) localStorage.setItem('refresh_token', tokens.refresh);
-        if (userObj) localStorage.setItem('user_info', JSON.stringify(userObj));
-
-        setSuccessMsg('Đăng ký tài khoản thành công! Đang chuyển hướng vào hệ thống...');
-        setTimeout(() => {
-          onLoginSuccess(userObj || { email, full_name: fullName, role, level: targetLevel, phone_number: phoneNumber, bio, avatar_url: avatarUrl });
-          if (onNavigate) onNavigate('dashboard');
-        }, 900);
+        persistSessionAndEnter(
+          userObj,
+          tokens,
+          'Đăng ký tài khoản thành công! Đang chuyển hướng vào hệ thống...'
+        );
       } else {
+        let res;
         try {
-          const res = await authAPI.login({ email: email.trim().toLowerCase(), password });
-          const responseData = res.data?.data || res.data;
-          const tokens = responseData?.tokens || responseData;
-          const userObj = responseData?.user || responseData;
-
-          const accessToken = tokens?.access || responseData?.access;
-          const refreshToken = tokens?.refresh || responseData?.refresh;
-
-          if (accessToken) localStorage.setItem('access_token', accessToken);
-          if (refreshToken) localStorage.setItem('refresh_token', refreshToken);
-          if (userObj) localStorage.setItem('user_info', JSON.stringify(userObj));
-
-          onLoginSuccess(userObj || { email, full_name: fullName || 'Lê Văn Thái', role, level: targetLevel });
-          if (onNavigate) onNavigate('dashboard');
+          res = await authAPI.login({ email: email.trim().toLowerCase(), password });
         } catch (apiErr) {
           const errData = apiErr.response?.data;
-          const message = errData?.message || (errData?.errors ? Object.values(errData.errors).flat().join(', ') : 'Email hoặc mật khẩu không chính xác.');
+          const errCode = errData?.errors?.error_code;
+
+          // Tài khoản đúng mật khẩu nhưng chưa xác thực OTP -> chuyển ngay sang bước nhập OTP
+          if (apiErr.response?.status === 403 && errCode === 'EMAIL_NOT_VERIFIED') {
+            setOtpStep({
+              email: errData?.errors?.email || email.trim().toLowerCase(),
+              expiresIn: 300,
+              cooldown: 0,
+              notice:
+                errData?.message ||
+                'Tài khoản chưa được xác thực email. Hãy nhập mã OTP 6 số hoặc bấm "Gửi lại mã OTP mới".',
+            });
+            return;
+          }
+
+          let message = 'Email hoặc mật khẩu không chính xác.';
+          if (!apiErr.response) {
+            message = 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại đường truyền mạng!';
+          } else if (errData?.message) {
+            message = errData.message;
+          } else if (errData?.errors) {
+            const flatErrors = Object.values(errData.errors).flat().filter(Boolean);
+            message = flatErrors.length > 0 ? flatErrors.join(', ') : message;
+          }
           setErrorMsg(message);
+          return;
         }
+
+        const responseData = res.data?.data || res.data;
+        const tokens = responseData?.tokens || responseData;
+        const userObj = responseData?.user || responseData;
+        persistSessionAndEnter(userObj, {
+          access: tokens?.access || responseData?.access,
+          refresh: tokens?.refresh || responseData?.refresh,
+        });
       }
     } catch (err) {
       const errData = err.response?.data;
-      if (errData?.errors) {
+      if (errData?.errors && typeof errData.errors === 'object' && !errData.errors.error_code) {
         const errorList = Object.entries(errData.errors)
-          .map(([field, errs]) => `${Array.isArray(errs) ? errs.join(', ') : errs}`)
+          .map(([, errs]) => `${Array.isArray(errs) ? errs.join(', ') : errs}`)
           .join('\n');
         setErrorMsg(errorList || errData?.message || 'Đã có lỗi xảy ra khi xử lý thông tin.');
       } else if (errData?.message) {
@@ -238,35 +304,57 @@ export default function AuthPageView({ initialMode = 'login', onLoginSuccess, on
             </button>
           </div>
 
-          {/* Form Title & Subtitle */}
-          <div className="auth-form-title-group">
-            <h1 className="auth-form-title">
-              {isRegisterMode ? 'Đăng Ký Tài Khoản Mới' : 'Đăng Nhập Hệ Thống'}
-            </h1>
-            <p className="auth-form-subtitle">
-              {isRegisterMode
-                ? 'Điền đầy đủ thông tin bên dưới để thiết lập hồ sơ học tập cá nhân'
-                : 'Nhập thông tin tài khoản của bạn để vào học'}
-            </p>
-          </div>
+          {otpStep ? (
+            <OtpVerificationStep
+              email={otpStep.email}
+              initialExpiresIn={otpStep.expiresIn}
+              initialCooldown={otpStep.cooldown}
+              initialNotice={otpStep.notice}
+              onVerified={(userObj, tokens) =>
+                persistSessionAndEnter(
+                  userObj,
+                  tokens,
+                  'Xác thực email thành công! Đang đưa bạn vào hệ thống...'
+                )
+              }
+              onBack={() => {
+                setOtpStep(null);
+                setErrorMsg('');
+                setSuccessMsg('');
+              }}
+              onGoToLogin={() => handleModeSwitch(false)}
+            />
+          ) : (
+            <>
+              {/* Form Title & Subtitle */}
+              <div className="auth-form-title-group">
+                <h1 className="auth-form-title">
+                  {isRegisterMode ? 'Đăng Ký Tài Khoản Mới' : 'Đăng Nhập Hệ Thống'}
+                </h1>
+                <p className="auth-form-subtitle">
+                  {isRegisterMode
+                    ? 'Điền đầy đủ thông tin bên dưới để thiết lập hồ sơ học tập cá nhân'
+                    : 'Nhập thông tin tài khoản của bạn để vào học'}
+                </p>
+              </div>
 
-          {/* Alert notifications */}
-          {errorMsg && (
-            <div className="auth-alert-box error">
-              <i className="fa-solid fa-triangle-exclamation"></i>
-              <span>{errorMsg}</span>
-            </div>
-          )}
+              {/* Alert notifications */}
+              {errorMsg && (
+                <div className="auth-alert-box error">
+                  <i className="fa-solid fa-triangle-exclamation"></i>
+                  <span>{errorMsg}</span>
+                </div>
+              )}
 
-          {successMsg && (
-            <div className="auth-alert-box success">
-              <i className="fa-solid fa-circle-check"></i>
-              <span>{successMsg}</span>
-            </div>
-          )}
+              {successMsg && (
+                <div className="auth-alert-box success">
+                  <i className="fa-solid fa-circle-check"></i>
+                  <span>{successMsg}</span>
+                </div>
+              )}
 
-          {/* Form Elements */}
-          <form onSubmit={handleSubmit} className="auth-form-content">
+              {/* Form Elements */}
+              <form onSubmit={handleSubmit} className="auth-form-content">
             
             {/* ===================== REGISTER SPECIFIC FIELDS ===================== */}
             {isRegisterMode && (
@@ -517,7 +605,7 @@ export default function AuthPageView({ initialMode = 'login', onLoginSuccess, on
                 </>
               ) : (
                 <>
-                  <span>{isRegisterMode ? 'Đăng Ký Tài Khoản Ngay' : 'Đăng Nhập Vào Hệ Thống'}</span>
+                  <span>{isRegisterMode ? 'Đăng Ký & Nhận Mã OTP' : 'Đăng Nhập Vào Hệ Thống'}</span>
                   <i className="fa-solid fa-arrow-right"></i>
                 </>
               )}
@@ -537,6 +625,8 @@ export default function AuthPageView({ initialMode = 'login', onLoginSuccess, on
               {isRegisterMode ? 'Đăng nhập ngay' : 'Đăng ký miễn phí'}
             </button>
           </div>
+            </>
+          )}
         </div>
 
       </div>

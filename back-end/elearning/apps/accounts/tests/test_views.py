@@ -1,17 +1,33 @@
+import re
+from datetime import timedelta
+
+from django.core import mail
+from django.test import override_settings
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
-from apps.accounts.models import CustomUser, UserRole, EnglishLevel
+
+from apps.accounts.models import CustomUser, EmailOTP, EnglishLevel, UserRole
 from apps.accounts.services import AuthService
 
 
+def _extract_otp_from_email(email_message) -> str:
+    match = re.search(r'\b(\d{6})\b', email_message.body)
+    assert match is not None
+    return match.group(1)
+
+
+@override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
 class AccountsAPITest(APITestCase):
     """
-    Bộ kiểm thử tích hợp (API Integration Tests) cho toàn bộ Endpoints của module Accounts.
+    Bộ kiểm thử tích hợp (API Integration Tests) cho toàn bộ Endpoints của module Accounts & OTP.
     """
 
     def setUp(self):
         self.register_url = reverse('accounts:register')
+        self.verify_otp_url = reverse('accounts:verify_otp')
+        self.resend_otp_url = reverse('accounts:resend_otp')
         self.login_url = reverse('accounts:login')
         self.refresh_url = reverse('accounts:token_refresh')
         self.profile_url = reverse('accounts:user_profile')
@@ -24,7 +40,8 @@ class AccountsAPITest(APITestCase):
             password=self.user_password,
             full_name='Existing User',
             role=UserRole.STUDENT,
-            level=EnglishLevel.A2
+            level=EnglishLevel.A2,
+            is_email_verified=True,
         )
         self.tokens = AuthService.generate_tokens_for_user(self.user)
 
@@ -35,9 +52,9 @@ class AccountsAPITest(APITestCase):
         )
         self.admin_tokens = AuthService.generate_tokens_for_user(self.admin_user)
 
-    # ------------------ 1. Test Register API ------------------
-    def test_register_success(self):
-        """Đăng ký tài khoản mới thành công."""
+    # ------------------ 1. Test Register & OTP APIs ------------------
+    def test_register_and_verify_otp_full_flow(self):
+        """Đăng ký -> gửi OTP -> đăng nhập bị chặn EMAIL_NOT_VERIFIED -> nhập OTP -> nhận JWT."""
         payload = {
             'email': 'new_student@example.com',
             'full_name': 'New Student',
@@ -49,11 +66,32 @@ class AccountsAPITest(APITestCase):
         response = self.client.post(self.register_url, payload)
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertTrue(response.data['success'])
-        self.assertIn('tokens', response.data['data'])
-        self.assertEqual(response.data['data']['user']['email'], 'new_student@example.com')
+        self.assertTrue(response.data['data']['requires_verification'])
+        self.assertEqual(response.data['data']['email'], 'new_student@example.com')
+        self.assertNotIn('tokens', response.data['data'])
+        self.assertEqual(len(mail.outbox), 1)
 
-    def test_register_duplicate_email_fails(self):
-        """Đăng ký với email đã tồn tại sẽ thất bại."""
+        # Chưa xác thực OTP -> Login trả 403 EMAIL_NOT_VERIFIED
+        unverified_login = self.client.post(self.login_url, {
+            'email': 'new_student@example.com',
+            'password': 'StrongPassword123!'
+        })
+        self.assertEqual(unverified_login.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(unverified_login.data['errors']['error_code'], 'EMAIL_NOT_VERIFIED')
+
+        # Xác thực OTP 6 số -> thành công và cấp tokens
+        otp_code = _extract_otp_from_email(mail.outbox[0])
+        verify_res = self.client.post(self.verify_otp_url, {
+            'email': 'new_student@example.com',
+            'otp_code': otp_code
+        })
+        self.assertEqual(verify_res.status_code, status.HTTP_200_OK)
+        self.assertTrue(verify_res.data['success'])
+        self.assertIn('tokens', verify_res.data['data'])
+        self.assertTrue(verify_res.data['data']['user']['is_email_verified'])
+
+    def test_register_duplicate_verified_email_fails(self):
+        """Đăng ký với email đã tồn tại và đã xác thực sẽ thất bại."""
         payload = {
             'email': 'existing_user@example.com',
             'full_name': 'Another User',
@@ -63,6 +101,83 @@ class AccountsAPITest(APITestCase):
         response = self.client.post(self.register_url, payload)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertFalse(response.data['success'])
+
+    def test_register_reuses_unverified_email_after_cooldown(self):
+        """Đăng ký lại email từng tạo nhưng chưa xác thực sẽ cập nhật và gửi mã mới."""
+        first_payload = {
+            'email': 'pending@example.com',
+            'full_name': 'Old Name',
+            'password': 'StrongPassword123!',
+            'confirm_password': 'StrongPassword123!'
+        }
+        res1 = self.client.post(self.register_url, first_payload)
+        self.assertEqual(res1.status_code, status.HTTP_201_CREATED)
+
+        # Đưa thời điểm OTP cũ lùi về 70 giây trước để qua cooldown
+        EmailOTP.objects.filter(user__email='pending@example.com').update(
+            created_at=timezone.now() - timedelta(seconds=70)
+        )
+
+        second_payload = {
+            'email': 'pending@example.com',
+            'full_name': 'Updated Name',
+            'password': 'NewStrongPassword456!',
+            'confirm_password': 'NewStrongPassword456!'
+        }
+        res2 = self.client.post(self.register_url, second_payload)
+        self.assertEqual(res2.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(CustomUser.objects.filter(email='pending@example.com').count(), 1)
+        user = CustomUser.objects.get(email='pending@example.com')
+        self.assertEqual(user.full_name, 'Updated Name')
+        self.assertTrue(user.check_password('NewStrongPassword456!'))
+
+    def test_verify_otp_invalid_format_and_wrong_code(self):
+        """Kiểm tra lỗi sai định dạng OTP và nhập sai mã OTP."""
+        self.client.post(self.register_url, {
+            'email': 'otp_err@example.com',
+            'full_name': 'OTP Err',
+            'password': 'StrongPassword123!',
+            'confirm_password': 'StrongPassword123!'
+        })
+
+        # Sai định dạng (không đủ 6 số)
+        bad_format = self.client.post(self.verify_otp_url, {
+            'email': 'otp_err@example.com',
+            'otp_code': '12ab'
+        })
+        self.assertEqual(bad_format.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(bad_format.data['errors']['error_code'], 'INVALID_OTP_FORMAT')
+
+        # Sai mã 6 số
+        real_code = _extract_otp_from_email(mail.outbox[0])
+        wrong_code = '111111' if real_code != '111111' else '222222'
+        wrong_res = self.client.post(self.verify_otp_url, {
+            'email': 'otp_err@example.com',
+            'otp_code': wrong_code
+        })
+        self.assertEqual(wrong_res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(wrong_res.data['errors']['error_code'], 'OTP_INVALID')
+        self.assertEqual(wrong_res.data['errors']['remaining_attempts'], 4)
+
+    def test_resend_otp_cooldown_and_success(self):
+        """Gửi lại mã quá sớm trả 429 OTP_COOLDOWN, sau 60s gửi lại thành công."""
+        self.client.post(self.register_url, {
+            'email': 'resend_user@example.com',
+            'full_name': 'Resend User',
+            'password': 'StrongPassword123!',
+            'confirm_password': 'StrongPassword123!'
+        })
+
+        too_fast = self.client.post(self.resend_otp_url, {'email': 'resend_user@example.com'})
+        self.assertEqual(too_fast.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertEqual(too_fast.data['errors']['error_code'], 'OTP_COOLDOWN')
+
+        EmailOTP.objects.filter(user__email='resend_user@example.com').update(
+            created_at=timezone.now() - timedelta(seconds=65)
+        )
+        ok_res = self.client.post(self.resend_otp_url, {'email': 'resend_user@example.com'})
+        self.assertEqual(ok_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(mail.outbox), 2)
 
     def test_register_mismatched_password_fails(self):
         """Đăng ký với mật khẩu xác nhận không khớp sẽ thất bại."""
@@ -88,18 +203,31 @@ class AccountsAPITest(APITestCase):
         self.assertIn('tokens', response.data['data'])
         self.assertEqual(response.data['data']['user']['email'], 'existing_user@example.com')
 
-    def test_login_wrong_password_fails(self):
-        """Đăng nhập sai mật khẩu sẽ thất bại."""
+    def test_login_wrong_password_and_lockout(self):
+        """Nhập sai mật khẩu 4 lần báo INVALID_CREDENTIALS; lần thứ 5 tạm khóa 429 ACCOUNT_LOCKED."""
         payload = {
             'email': 'existing_user@example.com',
             'password': 'WrongPassword123!'
         }
-        response = self.client.post(self.login_url, payload)
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertFalse(response.data['success'])
+        for _ in range(4):
+            response = self.client.post(self.login_url, payload)
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+            self.assertEqual(response.data['errors']['error_code'], 'INVALID_CREDENTIALS')
+
+        # Lần thứ 5 -> bị tạm khóa
+        locked_res = self.client.post(self.login_url, payload)
+        self.assertEqual(locked_res.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertEqual(locked_res.data['errors']['error_code'], 'ACCOUNT_LOCKED')
+
+        # Kể cả nhập đúng mật khẩu trong lúc đang bị tạm khóa vẫn trả 429
+        retry_res = self.client.post(self.login_url, {
+            'email': 'existing_user@example.com',
+            'password': self.user_password
+        })
+        self.assertEqual(retry_res.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
 
     def test_login_inactive_user_fails(self):
-        """Đăng nhập với tài khoản bị vô hiệu hóa sẽ thất bại."""
+        """Đăng nhập với tài khoản bị Admin vô hiệu hóa trả 403 ACCOUNT_DISABLED."""
         self.user.is_active = False
         self.user.save()
 
@@ -108,7 +236,8 @@ class AccountsAPITest(APITestCase):
             'password': self.user_password
         }
         response = self.client.post(self.login_url, payload)
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(response.data['errors']['error_code'], 'ACCOUNT_DISABLED')
 
     # ------------------ 3. Test Token Refresh API ------------------
     def test_token_refresh_success(self):
@@ -166,7 +295,6 @@ class AccountsAPITest(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertTrue(response.data['success'])
 
-        # Xác thực mật khẩu mới có đăng nhập được không
         login_response = self.client.post(self.login_url, {
             'email': 'existing_user@example.com',
             'password': 'BrandNewPassword789!'

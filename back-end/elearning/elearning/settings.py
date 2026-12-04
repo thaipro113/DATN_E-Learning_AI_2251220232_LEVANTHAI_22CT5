@@ -100,6 +100,13 @@ if DB_ENGINE in ('mssql', 'sqlserver'):
             },
         }
     }
+elif DB_ENGINE == 'sqlite':
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    }
 elif DB_NAME:
     DATABASES = {
         'default': {
@@ -218,3 +225,32 @@ SPECTACULAR_SETTINGS = {
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
 OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY', '')
 DEFAULT_AI_MODEL = os.environ.get('DEFAULT_AI_MODEL', 'gemini-1.5-flash')
+
+
+# Email / Gmail SMTP Configuration (OTP Verification)
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '').strip()
+EMAIL_HOST_PASSWORD = ''.join(os.environ.get('EMAIL_HOST_PASSWORD', '').split())
+EMAIL_BACKEND = os.environ.get(
+    'EMAIL_BACKEND',
+    'django.core.mail.backends.smtp.EmailBackend'
+    if (EMAIL_HOST_USER and EMAIL_HOST_PASSWORD)
+    else 'django.core.mail.backends.console.EmailBackend'
+)
+EMAIL_HOST = os.environ.get('EMAIL_HOST', 'smtp.gmail.com')
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', 587))
+EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True').lower() == 'true'
+EMAIL_USE_SSL = os.environ.get('EMAIL_USE_SSL', 'False').lower() == 'true'
+DEFAULT_FROM_EMAIL = os.environ.get(
+    'DEFAULT_FROM_EMAIL',
+    f'E-Learning AI <{EMAIL_HOST_USER}>' if EMAIL_HOST_USER else 'E-Learning AI <no-reply@elearning.local>'
+)
+EMAIL_TIMEOUT = int(os.environ.get('EMAIL_TIMEOUT', 10))
+
+
+# OTP & Login Security Policies
+OTP_EXPIRE_SECONDS = int(os.environ.get('OTP_EXPIRE_SECONDS', 300))          # 5 phút
+OTP_RESEND_COOLDOWN = int(os.environ.get('OTP_RESEND_COOLDOWN', 60))         # 60 giây
+OTP_MAX_ATTEMPTS = int(os.environ.get('OTP_MAX_ATTEMPTS', 5))                # Tối đa 5 lần nhập sai / mã
+OTP_MAX_RESENDS_PER_HOUR = int(os.environ.get('OTP_MAX_RESENDS_PER_HOUR', 5))  # Tối đa 5 lần gửi lại / giờ
+LOGIN_MAX_FAILED_ATTEMPTS = int(os.environ.get('LOGIN_MAX_FAILED_ATTEMPTS', 5))  # Khóa tạm sau 5 lần sai mật khẩu
+LOGIN_LOCKOUT_MINUTES = int(os.environ.get('LOGIN_LOCKOUT_MINUTES', 15))     # Thời gian tạm khóa (phút)

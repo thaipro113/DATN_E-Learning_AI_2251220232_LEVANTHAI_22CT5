@@ -1,6 +1,8 @@
 from django.urls import path
 from .views import (
     RegisterAPIView,
+    VerifyOTPAPIView,
+    ResendOTPAPIView,
     LoginAPIView,
     CustomTokenRefreshView,
     UserProfileView,
@@ -14,6 +16,8 @@ app_name = 'accounts'
 urlpatterns = [
     # Xác thực & Phiên đăng nhập
     path('register/', RegisterAPIView.as_view(), name='register'),
+    path('verify-otp/', VerifyOTPAPIView.as_view(), name='verify_otp'),
+    path('resend-otp/', ResendOTPAPIView.as_view(), name='resend_otp'),
     path('login/', LoginAPIView.as_view(), name='login'),
     path('refresh/', CustomTokenRefreshView.as_view(), name='token_refresh'),
 

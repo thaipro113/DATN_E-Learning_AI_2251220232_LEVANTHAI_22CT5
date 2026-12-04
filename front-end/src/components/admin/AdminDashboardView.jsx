@@ -5,6 +5,7 @@ import ConfirmModal from '../common/ConfirmModal';
 import Pagination from '../common/Pagination';
 import AdminFlashcardManager from './AdminFlashcardManager';
 import AdminSpeakingManager from './AdminSpeakingManager';
+import AdminCourseReviewsView, { CourseReviewsDetailModal } from './AdminCourseReviewsView';
 
 export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlashcards, initialNav = 'overview' }) {
   const [activeAdminNav, setActiveAdminNav] = useState(initialNav);
@@ -57,6 +58,12 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
 
   // Curriculum Preview Modal (Dành cho Admin duyệt giáo trình trực tiếp)
   const [curriculumPreview, setCurriculumPreview] = useState(null);
+
+  // Course Reviews Detail Modal (Dành cho Admin xem thống kê & nhận xét chi tiết khóa học)
+  const [courseReviewsModal, setCourseReviewsModal] = useState({
+    isOpen: false,
+    course: null,
+  });
 
   // Edit User Modal State
   const [editingUserModal, setEditingUserModal] = useState({
@@ -814,6 +821,19 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
 
   const pendingCoursesCount = courses.filter((c) => c.status === 'PENDING').length;
 
+  // Thống kê trung bình đánh giá khóa học toàn hệ thống (tính trung bình có trọng số theo số lượt đánh giá)
+  const ratedCoursesList = courses.filter((c) => (c.total_reviews || 0) > 0);
+  const totalCourseReviews = ratedCoursesList.reduce((sum, c) => sum + (c.total_reviews || 0), 0);
+  const overallAverageRating =
+    totalCourseReviews > 0
+      ? (
+          ratedCoursesList.reduce(
+            (sum, c) => sum + (Number(c.average_rating) || 0) * (c.total_reviews || 0),
+            0
+          ) / totalCourseReviews
+        ).toFixed(1)
+      : null;
+
   // Grouped Navigation Sidebar Categories matching the reference design
   const navSections = [
     {
@@ -831,6 +851,13 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
           badge: pendingCoursesCount > 0 ? `${courses.length} (${pendingCoursesCount} chờ duyệt)` : courses.length,
           icon: 'fa-book-open',
           color: '#059669',
+        },
+        {
+          id: 'course_reviews',
+          label: 'Đánh Giá Khóa Học',
+          badge: overallAverageRating ? `★ ${overallAverageRating}` : totalCourseReviews,
+          icon: 'fa-star',
+          color: '#f59e0b',
         },
         { id: 'categories', label: 'Danh Mục', badge: categories.length, icon: 'fa-tags', color: '#0ea5e9' },
         { id: 'quizzes', label: 'Ngân Hàng Đề Thi', badge: quizzes.length, icon: 'fa-file-signature', color: '#d97706' },
@@ -1163,7 +1190,14 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                       {totalCoursesCount} khóa học
                     </div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '4px' }}>
-                      {totalLessons} bài học video trực tuyến
+                      {totalLessons} bài học ·{' '}
+                      <span
+                        onClick={() => setActiveAdminNav('course_reviews')}
+                        style={{ color: '#d97706', fontWeight: '700', cursor: 'pointer' }}
+                        title="Xem thống kê đánh giá các khóa học"
+                      >
+                        {overallAverageRating ? `★ ${overallAverageRating} (${totalCourseReviews} đánh giá)` : 'Chưa có đánh giá'}
+                      </span>
                     </div>
                   </div>
                   <div
@@ -1766,6 +1800,7 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                         <th style={{ padding: '10px 12px', fontWeight: '700' }}>Khóa học</th>
                         <th style={{ padding: '10px 12px', fontWeight: '700' }}>Giảng viên</th>
                         <th style={{ padding: '10px 12px', fontWeight: '700' }}>Trình độ</th>
+                        <th style={{ padding: '10px 12px', fontWeight: '700' }}>Đánh giá TB</th>
                         <th style={{ padding: '10px 12px', fontWeight: '700' }}>Học phí</th>
                         <th style={{ padding: '10px 12px', fontWeight: '700' }}>Trạng thái</th>
                       </tr>
@@ -1774,11 +1809,39 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                       {courses.slice(0, 4).map((c, idx) => (
                         <tr key={c.id || idx} style={{ borderBottom: '1px solid var(--border-color)' }}>
                           <td style={{ padding: '12px', fontWeight: '700', color: 'var(--text-main)' }}>{c.title}</td>
-                          <td style={{ padding: '12px', color: 'var(--text-secondary)' }}>{c.teacher_name || 'Thầy Nguyễn Văn An'}</td>
+                          <td style={{ padding: '12px', color: 'var(--text-secondary)' }}>{c.teacher?.full_name || c.teacher_name || 'Thầy Nguyễn Văn An'}</td>
                           <td style={{ padding: '12px' }}>
                             <span style={{ padding: '3px 8px', borderRadius: '4px', backgroundColor: '#e0f2fe', color: '#0369a1', fontWeight: '800', fontSize: '0.78rem' }}>
                               {c.level || 'B1'}
                             </span>
+                          </td>
+                          <td style={{ padding: '12px' }}>
+                            {(c.total_reviews || 0) > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => setCourseReviewsModal({ isOpen: true, course: c })}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                  padding: '3px 8px',
+                                  borderRadius: '6px',
+                                  border: '1px solid #fde68a',
+                                  backgroundColor: '#fffbeb',
+                                  color: '#b45309',
+                                  fontWeight: '800',
+                                  fontSize: '0.78rem',
+                                  cursor: 'pointer',
+                                }}
+                                title="Xem chi tiết đánh giá khóa học"
+                              >
+                                <i className="fa-solid fa-star" style={{ color: '#f59e0b', fontSize: '0.74rem' }}></i>
+                                <span>{Number(c.average_rating || 0).toFixed(1)}</span>
+                                <span style={{ fontWeight: '600', color: '#92400e', fontSize: '0.72rem' }}>({c.total_reviews})</span>
+                              </button>
+                            ) : (
+                              <span style={{ fontSize: '0.76rem', color: '#94a3b8' }}>Chưa có</span>
+                            )}
                           </td>
                           <td style={{ padding: '12px', fontWeight: '700' }}>
                             {parseFloat(c.price) > 0 ? (
@@ -1859,6 +1922,7 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                       <th style={{ padding: '10px' }}>Họ và tên / Email</th>
                       <th style={{ padding: '10px' }}>Vai trò (Role)</th>
                       <th style={{ padding: '10px' }}>Trình độ</th>
+                      <th style={{ padding: '10px' }}>Đánh giá TB</th>
                       <th style={{ padding: '10px' }}>Trạng thái</th>
                       <th style={{ padding: '10px' }}>Ngày tạo</th>
                       <th style={{ padding: '10px', textAlign: 'right' }}>Thao tác</th>
@@ -2125,6 +2189,7 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                       <th style={{ padding: '10px' }}>Tên khóa học</th>
                       <th style={{ padding: '10px' }}>Phụ trách & Đồng giảng</th>
                       <th style={{ padding: '10px' }}>Trình độ</th>
+                      <th style={{ padding: '10px' }}>Đánh giá TB</th>
                       <th style={{ padding: '10px' }}>Trạng thái</th>
                       <th style={{ padding: '10px' }}>Học phí</th>
                       <th style={{ padding: '10px', textAlign: 'right' }}>Thao tác</th>
@@ -2185,6 +2250,50 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                               <span style={{ padding: '3px 8px', borderRadius: '4px', backgroundColor: '#e0f2fe', color: '#0369a1', fontWeight: '800', fontSize: '0.78rem' }}>
                                 {c.level}
                               </span>
+                            </td>
+                            <td style={{ padding: '12px 10px' }}>
+                              {(c.total_reviews || 0) > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setCourseReviewsModal({ isOpen: true, course: c })}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '5px',
+                                    padding: '4px 9px',
+                                    borderRadius: '6px',
+                                    border: '1px solid #fde68a',
+                                    backgroundColor: '#fffbeb',
+                                    color: '#b45309',
+                                    fontWeight: '800',
+                                    fontSize: '0.78rem',
+                                    cursor: 'pointer',
+                                  }}
+                                  title="Nhấn để xem phân bố sao và nhận xét chi tiết"
+                                >
+                                  <i className="fa-solid fa-star" style={{ color: '#f59e0b', fontSize: '0.75rem' }}></i>
+                                  <span>{Number(c.average_rating || 0).toFixed(1)}</span>
+                                  <span style={{ fontWeight: '600', color: '#92400e', fontSize: '0.72rem' }}>({c.total_reviews})</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setCourseReviewsModal({ isOpen: true, course: c })}
+                                  style={{
+                                    padding: '3px 8px',
+                                    borderRadius: '6px',
+                                    border: '1px dashed var(--border-color)',
+                                    backgroundColor: 'transparent',
+                                    color: '#94a3b8',
+                                    fontSize: '0.75rem',
+                                    fontWeight: '600',
+                                    cursor: 'pointer',
+                                  }}
+                                  title="Chưa có đánh giá nào từ học viên"
+                                >
+                                  Chưa có
+                                </button>
+                              )}
                             </td>
                             <td style={{ padding: '12px 10px' }}>
                               {isPending && (
@@ -2384,6 +2493,14 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                 onPageChange={setCurrentPage}
               />
             </div>
+          )}
+
+          {/* ==================== TAB 2B: ĐÁNH GIÁ KHÓA HỌC (COURSE REVIEWS ANALYTICS) ==================== */}
+          {activeAdminNav === 'course_reviews' && (
+            <AdminCourseReviewsView
+              courses={courses}
+              onOpenCourseReviews={(c) => setCourseReviewsModal({ isOpen: true, course: c })}
+            />
           )}
 
           {/* ==================== TAB 3: DANH MỤC KHÓA HỌC (CATEGORIES CRUD) ==================== */}
@@ -3814,6 +3931,15 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
           </div>
         </div>
       )}
+
+      {/* Modal Chi tiết & Thống kê Đánh giá Khóa học */}
+      <CourseReviewsDetailModal
+        isOpen={courseReviewsModal.isOpen}
+        course={courseReviewsModal.course}
+        onClose={() => setCourseReviewsModal({ isOpen: false, course: null })}
+        onReviewsChanged={fetchAdminData}
+        onToast={setToastMsg}
+      />
 
       {/* Reusable Confirm Delete Modal for Admin Operations */}
       <ConfirmModal

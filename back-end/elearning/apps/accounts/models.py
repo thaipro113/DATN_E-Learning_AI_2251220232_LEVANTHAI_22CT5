@@ -73,6 +73,22 @@ class CustomUser(AbstractBaseUser, PermissionsMixin, BaseModel):
         default=True,
         help_text=_('Chỉ định xem tài khoản này có được phép đăng nhập hay không.')
     )
+    is_email_verified = models.BooleanField(
+        _('Đã xác thực email'),
+        default=False,
+        help_text=_('Chỉ định xem người dùng đã xác thực email bằng mã OTP hay chưa.')
+    )
+    failed_login_attempts = models.PositiveSmallIntegerField(
+        _('Số lần đăng nhập sai liên tiếp'),
+        default=0,
+        help_text=_('Đếm số lần nhập sai mật khẩu liên tiếp để chống dò mật khẩu.')
+    )
+    locked_until = models.DateTimeField(
+        _('Khóa đăng nhập đến'),
+        blank=True,
+        null=True,
+        help_text=_('Thời điểm hết tạm khóa đăng nhập do nhập sai mật khẩu quá nhiều lần.')
+    )
     is_staff = models.BooleanField(
         _('Quyền truy cập Admin'),
         default=False,
@@ -104,3 +120,57 @@ class CustomUser(AbstractBaseUser, PermissionsMixin, BaseModel):
     @property
     def is_admin_role(self):
         return self.role == UserRole.ADMIN
+
+
+class OTPPurpose(models.TextChoices):
+    REGISTER = 'REGISTER', _('Xác thực đăng ký tài khoản')
+    RESET_PASSWORD = 'RESET_PASSWORD', _('Đặt lại mật khẩu')
+
+
+class EmailOTP(BaseModel):
+    """
+    Lưu trữ mã OTP 6 chữ số (dạng đã băm HMAC-SHA256) phục vụ xác thực email và chống brute-force.
+    """
+    user = models.ForeignKey(
+        CustomUser,
+        on_delete=models.CASCADE,
+        related_name='email_otps',
+        verbose_name=_('Người dùng')
+    )
+    code_hash = models.CharField(
+        _('Mã OTP đã băm'),
+        max_length=128
+    )
+    purpose = models.CharField(
+        _('Mục đích OTP'),
+        max_length=20,
+        choices=OTPPurpose.choices,
+        default=OTPPurpose.REGISTER
+    )
+    expires_at = models.DateTimeField(
+        _('Thời điểm hết hạn')
+    )
+    attempt_count = models.PositiveSmallIntegerField(
+        _('Số lần nhập sai'),
+        default=0
+    )
+    max_attempts = models.PositiveSmallIntegerField(
+        _('Số lần nhập sai tối đa'),
+        default=5
+    )
+    is_used = models.BooleanField(
+        _('Đã sử dụng / vô hiệu hóa'),
+        default=False
+    )
+
+    class Meta:
+        db_table = 'email_otps'
+        verbose_name = _('Mã OTP Email')
+        verbose_name_plural = _('Danh sách mã OTP Email')
+        ordering = ['-created_at']
+        indexes = [
+            models.Index(fields=['user', 'purpose', 'is_used', '-created_at'], name='idx_otp_user_purpose_active'),
+        ]
+
+    def __str__(self):
+        return f"OTP({self.purpose}) for {self.user.email} - used={self.is_used}"

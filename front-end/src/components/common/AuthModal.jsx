@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { authAPI } from '../../services/api';
+import { authAPI, saveUserInfoSafely } from '../../services/api';
+import OtpVerificationStep from './OtpVerificationStep';
 
 export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
   const [isRegisterMode, setIsRegisterMode] = useState(false);
@@ -14,8 +15,34 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
   const [avatarUrl, setAvatarUrl] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [otpStep, setOtpStep] = useState(null);
 
   if (!isOpen) return null;
+
+  const persistSessionAndClose = (userObj, tokens) => {
+    const accessToken = tokens?.access;
+    const refreshToken = tokens?.refresh;
+    try {
+      if (accessToken) localStorage.setItem('access_token', accessToken);
+      if (refreshToken) localStorage.setItem('refresh_token', refreshToken);
+    } catch (storageErr) {
+      console.warn('Could not persist auth tokens to localStorage:', storageErr);
+    }
+    if (userObj) saveUserInfoSafely(userObj);
+    setOtpStep(null);
+    onLoginSuccess(
+      userObj || {
+        email,
+        full_name: fullName || 'Học viên',
+        role,
+        level: targetLevel,
+        phone_number: phoneNumber,
+        bio,
+        avatar_url: avatarUrl,
+      }
+    );
+    onClose();
+  };
 
   const handleAvatarFile = (e) => {
     const file = e.target.files?.[0];
@@ -62,49 +89,74 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
 
         const regRes = await authAPI.register(payload);
         const regData = regRes.data?.data || regRes.data;
+
+        if (regData?.requires_verification) {
+          setOtpStep({
+            email: regData.email || payload.email,
+            expiresIn: regData.otp_expires_in ?? 300,
+            cooldown: regData.resend_cooldown ?? 60,
+            notice:
+              regRes.data?.message ||
+              'Đăng ký thành công! Nhập mã OTP 6 số vừa gửi tới email của bạn.',
+          });
+          return;
+        }
+
         const tokens = regData?.tokens || regData;
         const userObj = regData?.user || regData;
-
-        if (tokens?.access) localStorage.setItem('access_token', tokens.access);
-        if (tokens?.refresh) localStorage.setItem('refresh_token', tokens.refresh);
-        if (userObj) localStorage.setItem('user_info', JSON.stringify(userObj));
-
-        alert('Đăng ký tài khoản thành công!');
         if (tokens?.access) {
-          onLoginSuccess(userObj || { email, full_name: fullName, role, level: targetLevel, phone_number: phoneNumber, bio, avatar_url: avatarUrl });
-          onClose();
+          persistSessionAndClose(userObj, tokens);
         } else {
           setIsRegisterMode(false);
         }
       } else {
         // Đăng nhập
+        let res;
         try {
-          const res = await authAPI.login({ email: email.trim().toLowerCase(), password });
-          const responseData = res.data?.data || res.data;
-          const tokens = responseData?.tokens || responseData;
-          const userObj = responseData?.user || responseData;
-
-          const accessToken = tokens?.access || responseData?.access;
-          const refreshToken = tokens?.refresh || responseData?.refresh;
-
-          if (accessToken) localStorage.setItem('access_token', accessToken);
-          if (refreshToken) localStorage.setItem('refresh_token', refreshToken);
-          if (userObj) localStorage.setItem('user_info', JSON.stringify(userObj));
-
-          onLoginSuccess(userObj || { email, full_name: fullName || 'Lê Văn Thái', role, level: targetLevel });
-          onClose();
+          res = await authAPI.login({ email: email.trim().toLowerCase(), password });
         } catch (apiErr) {
           const errData = apiErr.response?.data;
-          const message = errData?.message || (errData?.errors ? Object.values(errData.errors).flat().join(', ') : 'Email hoặc mật khẩu không chính xác.');
+          const errCode = errData?.errors?.error_code;
+
+          if (apiErr.response?.status === 403 && errCode === 'EMAIL_NOT_VERIFIED') {
+            setOtpStep({
+              email: errData?.errors?.email || email.trim().toLowerCase(),
+              expiresIn: 300,
+              cooldown: 0,
+              notice:
+                errData?.message ||
+                'Tài khoản chưa được xác thực email. Hãy nhập mã OTP 6 số hoặc bấm "Gửi lại mã OTP mới".',
+            });
+            return;
+          }
+
+          let message = 'Email hoặc mật khẩu không chính xác.';
+          if (!apiErr.response) {
+            message = 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra lại đường truyền mạng!';
+          } else if (errData?.message) {
+            message = errData.message;
+          } else if (errData?.errors) {
+            const flatErrors = Object.values(errData.errors).flat().filter(Boolean);
+            message = flatErrors.length > 0 ? flatErrors.join(', ') : message;
+          }
           setErrorMsg(message);
+          return;
         }
+
+        const responseData = res.data?.data || res.data;
+        const tokens = responseData?.tokens || responseData;
+        const userObj = responseData?.user || responseData;
+        persistSessionAndClose(userObj, {
+          access: tokens?.access || responseData?.access,
+          refresh: tokens?.refresh || responseData?.refresh,
+        });
       }
     } catch (err) {
       console.error('Auth error:', err);
       const errData = err.response?.data;
-      if (errData?.errors) {
+      if (errData?.errors && typeof errData.errors === 'object' && !errData.errors.error_code) {
         const errorList = Object.entries(errData.errors)
-          .map(([field, errs]) => `${Array.isArray(errs) ? errs.join(', ') : errs}`)
+          .map(([, errs]) => `${Array.isArray(errs) ? errs.join(', ') : errs}`)
           .join('\n');
         setErrorMsg(errorList || errData?.message || 'Đã có lỗi xảy ra khi xử lý.');
       } else if (errData?.message) {
@@ -137,7 +189,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderRadius: 'var(--radius-lg)',
-          maxWidth: isRegisterMode ? '540px' : '440px',
+          maxWidth: otpStep ? '460px' : isRegisterMode ? '540px' : '440px',
           width: '100%',
           padding: '26px',
           boxShadow: 'var(--shadow-lg)',
@@ -154,18 +206,42 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
             </div>
             <div>
               <h3 style={{ fontSize: '1.2rem', fontWeight: '800', color: 'var(--text-main)', margin: 0 }}>
-                {isRegisterMode ? 'Đăng Ký Tài Khoản E-Learning' : 'Đăng Nhập E-Learning AI'}
+                {otpStep
+                  ? 'Xác Thực OTP 6 Số'
+                  : isRegisterMode
+                    ? 'Đăng Ký Tài Khoản E-Learning'
+                    : 'Đăng Nhập E-Learning AI'}
               </h3>
               <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
                 Học tập thông minh theo chuẩn CEFR & Tích hợp Trợ giảng AI
               </p>
             </div>
           </div>
-          <button onClick={onClose} style={{ fontSize: '1.2rem', color: 'var(--text-muted)', cursor: 'pointer' }}>
+          <button onClick={() => { setOtpStep(null); onClose(); }} style={{ fontSize: '1.2rem', color: 'var(--text-muted)', cursor: 'pointer' }}>
             <i className="fa-solid fa-xmark"></i>
           </button>
         </div>
 
+        {otpStep ? (
+          <OtpVerificationStep
+            email={otpStep.email}
+            initialExpiresIn={otpStep.expiresIn}
+            initialCooldown={otpStep.cooldown}
+            initialNotice={otpStep.notice}
+            compact
+            onVerified={(userObj, tokens) => persistSessionAndClose(userObj, tokens)}
+            onBack={() => {
+              setOtpStep(null);
+              setErrorMsg('');
+            }}
+            onGoToLogin={() => {
+              setOtpStep(null);
+              setIsRegisterMode(false);
+              setErrorMsg('');
+            }}
+          />
+        ) : (
+          <>
         {errorMsg && (
           <div style={{ padding: '10px 14px', borderRadius: '6px', backgroundColor: '#fee2e2', color: '#dc2626', fontSize: '0.82rem', marginBottom: '14px', fontWeight: '600', whiteSpace: 'pre-line' }}>
             {errorMsg}
@@ -358,7 +434,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
                 <span>Đang xử lý...</span>
               </>
             ) : (
-              <span>{isRegisterMode ? 'Hoàn Tất Đăng Ký Tài Khoản' : 'Đăng Nhập Ngay'}</span>
+              <span>{isRegisterMode ? 'Đăng Ký & Nhận Mã OTP' : 'Đăng Nhập Ngay'}</span>
             )}
           </button>
         </form>
@@ -389,6 +465,8 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
             </>
           )}
         </div>
+          </>
+        )}
       </div>
     </div>
   );

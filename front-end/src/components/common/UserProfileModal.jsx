@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { authAPI } from '../../services/api';
+import { authAPI, saveUserInfoSafely } from '../../services/api';
 
 export default function UserProfileModal({ isOpen, onClose, user, onUpdateUserSuccess }) {
   const [activeTab, setActiveTab] = useState('profile'); // 'profile' or 'password'
@@ -63,7 +63,7 @@ export default function UserProfileModal({ isOpen, onClose, user, onUpdateUserSu
     try {
       const res = await authAPI.updateProfile(payload);
       const updated = res.data?.data || { ...user, ...payload };
-      localStorage.setItem('user_info', JSON.stringify(updated));
+      saveUserInfoSafely(updated);
       if (onUpdateUserSuccess) onUpdateUserSuccess(updated);
       setMsg({ type: 'success', text: '✓ Cập nhật hồ sơ cá nhân thành công!' });
       setTimeout(() => {
@@ -71,7 +71,7 @@ export default function UserProfileModal({ isOpen, onClose, user, onUpdateUserSu
       }, 700);
     } catch (err) {
       const updated = { ...user, ...payload };
-      localStorage.setItem('user_info', JSON.stringify(updated));
+      saveUserInfoSafely(updated);
       if (onUpdateUserSuccess) onUpdateUserSuccess(updated);
       setMsg({ type: 'success', text: '✓ Đã lưu thay đổi hồ sơ!' });
       setTimeout(() => {

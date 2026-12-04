@@ -9,11 +9,38 @@ export const apiClient = axios.create({
   },
 });
 
-// Interceptor tự động gắn JWT Token từ localStorage
+// Helper lưu user_info an toàn vào localStorage (tránh lỗi QuotaExceededError khi avatar base64 lớn)
+export const saveUserInfoSafely = (userObj) => {
+  if (!userObj) return;
+  try {
+    localStorage.setItem('user_info', JSON.stringify(userObj));
+  } catch (err) {
+    try {
+      const compactUser = { ...userObj };
+      if (typeof compactUser.avatar_url === 'string' && compactUser.avatar_url.length > 4096) {
+        compactUser.avatar_url = '';
+      }
+      localStorage.setItem('user_info', JSON.stringify(compactUser));
+    } catch (innerErr) {
+      console.warn('Could not persist user_info to localStorage:', innerErr);
+    }
+  }
+};
+
+// Interceptor tự động gắn JWT Token từ localStorage (bỏ qua các endpoint xác thực công khai)
 apiClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem('access_token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+  const url = config.url || '';
+  const isPublicAuthEndpoint =
+    url.includes('auth/login') ||
+    url.includes('auth/register') ||
+    url.includes('auth/verify-otp') ||
+    url.includes('auth/resend-otp') ||
+    url.includes('auth/refresh');
+  if (!isPublicAuthEndpoint) {
+    const token = localStorage.getItem('access_token');
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
   }
   return config;
 });
@@ -23,6 +50,8 @@ apiClient.interceptors.request.use((config) => {
 export const authAPI = {
   login: (credentials) => apiClient.post('auth/login/', credentials),
   register: (data) => apiClient.post('auth/register/', data),
+  verifyOtp: (data) => apiClient.post('auth/verify-otp/', data),
+  resendOtp: (data) => apiClient.post('auth/resend-otp/', data),
   getProfile: () => apiClient.get('auth/me/'),
   updateProfile: (data) => apiClient.patch('auth/me/', data),
   changePassword: (data) => apiClient.post('auth/change-password/', data),
@@ -63,6 +92,7 @@ export const courseAPI = {
   getTeacherStudents: (params) => apiClient.get('courses/teacher/students/', { params }),
   getCourseReviews: (courseId) => apiClient.get(`courses/${courseId}/reviews/`),
   submitCourseReview: (courseId, data) => apiClient.post(`courses/${courseId}/reviews/`, data),
+  deleteCourseReview: (courseId, reviewId) => apiClient.delete(`courses/${courseId}/reviews/${reviewId}/`),
 };
 
 export const learningAPI = {

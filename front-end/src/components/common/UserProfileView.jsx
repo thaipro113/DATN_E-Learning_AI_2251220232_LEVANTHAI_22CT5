@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { authAPI } from '../../services/api';
+import { authAPI, saveUserInfoSafely } from '../../services/api';
 
 export default function UserProfileView({ user, onUpdateUserSuccess, onNavigate, myCourses = [], myAttempts = [], skillGaps = [] }) {
   const [activeTab, setActiveTab] = useState('profile'); // 'profile' or 'password'
@@ -69,12 +69,12 @@ export default function UserProfileView({ user, onUpdateUserSuccess, onNavigate,
     try {
       const res = await authAPI.updateProfile(payload);
       const updated = res.data?.data || { ...user, ...payload };
-      localStorage.setItem('user_info', JSON.stringify(updated));
+      saveUserInfoSafely(updated);
       if (onUpdateUserSuccess) onUpdateUserSuccess(updated);
       showToast('success', 'Cập nhật hồ sơ cá nhân thành công!');
     } catch (err) {
       const updated = { ...user, ...payload };
-      localStorage.setItem('user_info', JSON.stringify(updated));
+      saveUserInfoSafely(updated);
       if (onUpdateUserSuccess) onUpdateUserSuccess(updated);
       showToast('success', 'Đã lưu thay đổi hồ sơ!');
     } finally {

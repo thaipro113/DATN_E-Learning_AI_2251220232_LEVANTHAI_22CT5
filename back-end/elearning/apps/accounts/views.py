@@ -9,15 +9,19 @@ from common.pagination import StandardResultsSetPagination
 from .serializers import (
     RegisterSerializer,
     LoginSerializer,
+    VerifyOTPSerializer,
+    ResendOTPSerializer,
     UpdateProfileSerializer,
     ChangePasswordSerializer,
     UserResponseSerializer,
     AdminUserCreateSerializer,
     AdminUserUpdateSerializer
 )
-from .services import AuthService, UserService
+from .services import AuthFlowError, AuthService, OTPService, UserService
 from .schemas import (
     register_schema,
+    verify_otp_schema,
+    resend_otp_schema,
     login_schema,
     token_refresh_schema,
     get_profile_schema,
@@ -32,7 +36,7 @@ from .schemas import (
 
 class RegisterAPIView(APIView):
     """
-    API Endpoint đăng ký tài khoản mới (Học viên hoặc Giáo viên).
+    API Endpoint đăng ký tài khoản mới và gửi mã OTP 6 chữ số về email để xác thực.
     """
     permission_classes = [AllowAny]
 
@@ -46,16 +50,95 @@ class RegisterAPIView(APIView):
                 status_code=status.HTTP_400_BAD_REQUEST
             )
 
-        user, tokens = AuthService.register_user(serializer.validated_data)
+        try:
+            _, otp_meta = AuthService.register_user(serializer.validated_data)
+        except AuthFlowError as exc:
+            return error_response(
+                message=exc.message,
+                errors=exc.to_errors_payload(),
+                status_code=exc.status_code
+            )
 
+        return success_response(
+            data=otp_meta,
+            message="Đăng ký thành công! Mã xác thực OTP 6 số đã được gửi đến email của bạn.",
+            status_code=status.HTTP_201_CREATED
+        )
+
+
+class VerifyOTPAPIView(APIView):
+    """
+    API Endpoint xác thực mã OTP 6 chữ số sau khi đăng ký.
+    Khi xác thực thành công sẽ kích hoạt tài khoản và cấp cặp JWT Token.
+    """
+    permission_classes = [AllowAny]
+
+    @verify_otp_schema
+    def post(self, request):
+        serializer = VerifyOTPSerializer(data=request.data)
+        if not serializer.is_valid():
+            return error_response(
+                message="Mã OTP phải gồm đúng 6 chữ số.",
+                errors={
+                    'error_code': 'INVALID_OTP_FORMAT',
+                    **serializer.errors,
+                },
+                status_code=status.HTTP_400_BAD_REQUEST
+            )
+
+        try:
+            user = OTPService.verify_otp(
+                email=serializer.validated_data['email'],
+                otp_code=serializer.validated_data['otp_code'],
+            )
+        except AuthFlowError as exc:
+            return error_response(
+                message=exc.message,
+                errors=exc.to_errors_payload(),
+                status_code=exc.status_code
+            )
+
+        tokens = AuthService.generate_tokens_for_user(user)
         user_data = UserResponseSerializer(user).data
         return success_response(
             data={
                 'user': user_data,
                 'tokens': tokens
             },
-            message="Đăng ký tài khoản thành công!",
-            status_code=status.HTTP_201_CREATED
+            message="Xác thực email thành công! Chào mừng bạn đến với E-Learning AI.",
+            status_code=status.HTTP_200_OK
+        )
+
+
+class ResendOTPAPIView(APIView):
+    """
+    API Endpoint gửi lại mã OTP 6 chữ số đến email chưa xác thực (có giới hạn cooldown & rate limit).
+    """
+    permission_classes = [AllowAny]
+
+    @resend_otp_schema
+    def post(self, request):
+        serializer = ResendOTPSerializer(data=request.data)
+        if not serializer.is_valid():
+            return error_response(
+                message="Địa chỉ email không hợp lệ.",
+                errors=serializer.errors,
+                status_code=status.HTTP_400_BAD_REQUEST
+            )
+
+        try:
+            otp_meta = OTPService.resend_otp(email=serializer.validated_data['email'])
+        except AuthFlowError as exc:
+            return error_response(
+                message=exc.message,
+                errors=exc.to_errors_payload(),
+                status_code=exc.status_code
+            )
+
+        return success_response(
+            data=otp_meta,
+            message="Đã gửi lại mã OTP 6 số mới đến email của bạn.",
+            status_code=status.HTTP_200_OK
         )
 
 
@@ -70,12 +153,23 @@ class LoginAPIView(APIView):
         serializer = LoginSerializer(data=request.data)
         if not serializer.is_valid():
             return error_response(
-                message="Đăng nhập không thành công.",
+                message="Vui lòng nhập đầy đủ email và mật khẩu hợp lệ.",
                 errors=serializer.errors,
                 status_code=status.HTTP_400_BAD_REQUEST
             )
 
-        user = serializer.validated_data['user']
+        try:
+            user = AuthService.authenticate_user(
+                email=serializer.validated_data['email'],
+                password=serializer.validated_data['password'],
+            )
+        except AuthFlowError as exc:
+            return error_response(
+                message=exc.message,
+                errors=exc.to_errors_payload(),
+                status_code=exc.status_code
+            )
+
         user, tokens = AuthService.login_user(user)
 
         user_data = UserResponseSerializer(user).data

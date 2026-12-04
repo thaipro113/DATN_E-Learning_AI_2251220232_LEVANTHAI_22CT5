@@ -1,6 +1,6 @@
 from rest_framework import serializers
 from django.contrib.auth.password_validation import validate_password
-from django.core.validators import EmailValidator
+from django.core.validators import EmailValidator, RegexValidator
 from .models import CustomUser, UserRole, EnglishLevel
 
 
@@ -25,6 +25,7 @@ class UserResponseSerializer(serializers.ModelSerializer):
             'avatar_url',
             'phone_number',
             'bio',
+            'is_email_verified',
             'is_active',
             'created_at',
             'updated_at'
@@ -93,8 +94,8 @@ class RegisterSerializer(serializers.Serializer):
 
     def validate_email(self, value):
         normalized_email = value.lower().strip()
-        if CustomUser.objects.filter(email=normalized_email).exists():
-            raise serializers.ValidationError("Địa chỉ email này đã được sử dụng. Vui lòng chọn email khác.")
+        if CustomUser.objects.filter(email=normalized_email, is_email_verified=True).exists():
+            raise serializers.ValidationError("Địa chỉ email này đã được đăng ký. Vui lòng đăng nhập hoặc chọn email khác.")
         return normalized_email
 
     def validate(self, attrs):
@@ -117,7 +118,8 @@ class RegisterSerializer(serializers.Serializer):
 
 class LoginSerializer(serializers.Serializer):
     """
-    Serializer tiếp nhận và kiểm tra thông tin đăng nhập (Email & Password).
+    Serializer tiếp nhận và kiểm tra định dạng thông tin đăng nhập (Email & Password).
+    Logic xác thực, khóa tạm thời và kiểm tra xác thực email được xử lý tại AuthService.authenticate_user.
     """
     email = serializers.EmailField(
         required=True,
@@ -130,23 +132,46 @@ class LoginSerializer(serializers.Serializer):
         help_text="Mật khẩu tài khoản"
     )
 
-    def validate(self, attrs):
-        email = attrs.get('email', '').lower().strip()
-        password = attrs.get('password', '')
+    def validate_email(self, value):
+        return value.lower().strip()
 
-        if not email or not password:
-            raise serializers.ValidationError("Vui lòng nhập đầy đủ email và mật khẩu.")
 
-        user = CustomUser.objects.filter(email=email).first()
+class VerifyOTPSerializer(serializers.Serializer):
+    """
+    Serializer tiếp nhận và kiểm tra định dạng yêu cầu xác thực mã OTP 6 chữ số.
+    """
+    email = serializers.EmailField(
+        required=True,
+        validators=[EmailValidator(message="Định dạng email không hợp lệ.")],
+        help_text="Địa chỉ email cần xác thực"
+    )
+    otp_code = serializers.CharField(
+        required=True,
+        max_length=6,
+        min_length=6,
+        validators=[RegexValidator(regex=r'^\d{6}$', message="Mã OTP phải gồm đúng 6 chữ số.")],
+        help_text="Mã OTP 6 chữ số đã gửi về email"
+    )
 
-        if user is None or not user.check_password(password):
-            raise serializers.ValidationError("Email hoặc mật khẩu không chính xác.")
+    def validate_email(self, value):
+        return value.lower().strip()
 
-        if not user.is_active:
-            raise serializers.ValidationError("Tài khoản của bạn đã bị khóa hoặc chưa được kích hoạt. Vui lòng liên hệ Quản trị viên.")
+    def validate_otp_code(self, value):
+        return value.strip()
 
-        attrs['user'] = user
-        return attrs
+
+class ResendOTPSerializer(serializers.Serializer):
+    """
+    Serializer tiếp nhận yêu cầu gửi lại mã OTP 6 chữ số.
+    """
+    email = serializers.EmailField(
+        required=True,
+        validators=[EmailValidator(message="Định dạng email không hợp lệ.")],
+        help_text="Địa chỉ email nhận lại mã OTP"
+    )
+
+    def validate_email(self, value):
+        return value.lower().strip()
 
 
 class UpdateProfileSerializer(serializers.ModelSerializer):
@@ -317,7 +342,17 @@ class TokenResponseSerializer(serializers.Serializer):
 
 class AuthResponseSerializer(serializers.Serializer):
     """
-    Serializer mô tả cấu trúc trả về đầy đủ sau khi Đăng ký / Đăng nhập thành công.
+    Serializer mô tả cấu trúc trả về đầy đủ sau khi Xác thực OTP / Đăng nhập thành công.
     """
     user = UserResponseSerializer()
     tokens = TokenResponseSerializer()
+
+
+class RegisterPendingResponseSerializer(serializers.Serializer):
+    """
+    Serializer mô tả cấu trúc trả về sau khi Đăng ký (đang chờ nhập mã OTP 6 số).
+    """
+    email = serializers.EmailField()
+    requires_verification = serializers.BooleanField()
+    otp_expires_in = serializers.IntegerField(help_text="Thời hạn mã OTP tính bằng giây")
+    resend_cooldown = serializers.IntegerField(help_text="Thời gian chờ gửi lại mã tính bằng giây")
