@@ -616,7 +616,8 @@ export default function CourseCatalogView({
           }}
         >
           <i className="fa-solid fa-layer-group"></i>
-          <span>Tất cả khóa học</span>
+          <span className="course-tab-label-desktop">Tất cả khóa học</span>
+          <span className="course-tab-label-mobile">Tất cả</span>
           <span
             style={{
               padding: '1px 7px',
@@ -650,7 +651,8 @@ export default function CourseCatalogView({
           }}
         >
           <i className="fa-solid fa-graduation-cap"></i>
-          <span>Khóa học đã đăng ký</span>
+          <span className="course-tab-label-desktop">Khóa học đã đăng ký</span>
+          <span className="course-tab-label-mobile">Đã đăng ký</span>
           <span
             style={{
               padding: '1px 7px',
@@ -684,7 +686,8 @@ export default function CourseCatalogView({
           }}
         >
           <i className="fa-solid fa-compass"></i>
-          <span>Khóa học chưa đăng ký</span>
+          <span className="course-tab-label-desktop">Khóa học chưa đăng ký</span>
+          <span className="course-tab-label-mobile">Chưa đăng ký</span>
           <span
             style={{
               padding: '1px 7px',
@@ -718,7 +721,8 @@ export default function CourseCatalogView({
           }}
         >
           <i className="fa-solid fa-route" style={{ color: activeCatalogTab === 'ROADMAP' ? '#ffffff' : '#f59e0b' }}></i>
-          <span>Lộ trình học theo từng giai đoạn</span>
+          <span className="course-tab-label-desktop">Lộ trình học theo từng giai đoạn</span>
+          <span className="course-tab-label-mobile">Lộ trình học</span>
           <span
             style={{
               padding: '1px 6px',

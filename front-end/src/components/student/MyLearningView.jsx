@@ -941,7 +941,7 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
 
             <div className="lesson-action-btn-group" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <button
-                className="btn-outline"
+                className="btn-outline lesson-btn-prev"
                 onClick={() => handleNavigateLesson(-1)}
                 disabled={currentLessonIndex <= 0}
                 style={{ padding: '8px 14px', fontSize: '0.85rem' }}
@@ -952,7 +952,7 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
               </button>
 
               <button
-                className="btn-primary"
+                className="btn-primary lesson-btn-complete"
                 onClick={() => handleCompleteLesson(activeLesson)}
                 style={{
                   padding: '9px 18px',
@@ -968,7 +968,7 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
               {/* Nút Làm Bài Tập Của Bài Học Hiện Tại (gồm cả Trắc nghiệm & Ghép thẻ) */}
               {currentLessonQuizzes.length > 0 && (
                 <button
-                  className="btn-primary"
+                  className="btn-primary lesson-btn-quiz"
                   onClick={() => handleOpenQuiz(currentLessonQuizzes[0])}
                   style={{
                     padding: '9px 18px',
@@ -992,7 +992,7 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
               )}
 
               <button
-                className="btn-outline"
+                className="btn-outline lesson-btn-next"
                 onClick={() => handleNavigateLesson(1)}
                 disabled={currentLessonIndex === -1 || currentLessonIndex >= allLessons.length - 1}
                 style={{ padding: '8px 14px', fontSize: '0.85rem' }}
