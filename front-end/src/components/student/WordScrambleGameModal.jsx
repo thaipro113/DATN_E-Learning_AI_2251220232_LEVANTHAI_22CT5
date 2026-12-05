@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { assessmentAPI } from '../../services/api';
 import logoImg from '../../assets/Logo_TL_English.png';
 
@@ -70,6 +70,19 @@ export default function WordScrambleGameModal({
   const [isFinished, setIsFinished] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
+
+  // Trạng thái Kéo & Thả (Drag & Drop cho cả Chuột trên PC và Cảm ứng trên Mobile)
+  const [draggingState, setDraggingState] = useState(null); // { source: 'selected' | 'available', id, text, index }
+  const [dragOverSlot, setDragOverSlot] = useState(null); // { index: number, position: 'before' | 'after' } | { zone: 'selected-end' | 'available' }
+  const [touchGhost, setTouchGhost] = useState(null); // { text, x, y }
+  const touchDragRef = useRef({
+    active: false,
+    started: false,
+    startX: 0,
+    startY: 0,
+    item: null,
+  });
+  const suppressNextClickRef = useRef(false);
 
   // Tải chi tiết bài tập ghép thẻ
   useEffect(() => {
@@ -225,6 +238,10 @@ export default function WordScrambleGameModal({
   // Chọn 1 thẻ từ ở dưới bay lên khu vực đáp án
   const handleSelectWord = (wordObj) => {
     if (status !== 'answering') return;
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
     playChime('pop');
     setAvailableWords((prev) => prev.filter((w) => w.id !== wordObj.id));
     setSelectedWords((prev) => [...prev, wordObj]);
@@ -233,9 +250,222 @@ export default function WordScrambleGameModal({
   // Bấm vào 1 thẻ ở khu vực đáp án để trả ngược lại xuống dưới
   const handleDeselectWord = (wordObj) => {
     if (status !== 'answering') return;
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
     playChime('pop');
     setSelectedWords((prev) => prev.filter((w) => w.id !== wordObj.id));
     setAvailableWords((prev) => [...prev, wordObj]);
+  };
+
+  // Thực thi sắp xếp / di chuyển thẻ từ sau khi thả (dùng chung cho Mouse DnD và Touch Drag)
+  const applyDropMove = (dragItem, targetSlot) => {
+    if (!dragItem || !targetSlot || status !== 'answering') return;
+
+    // Trường hợp 1: Kéo từ vùng đáp án trả về Kho thẻ từ
+    if (targetSlot.zone === 'available') {
+      if (dragItem.source === 'selected') {
+        playChime('pop');
+        const moved = selectedWords.find((w) => w.id === dragItem.id);
+        if (moved) {
+          setSelectedWords((prev) => prev.filter((w) => w.id !== dragItem.id));
+          setAvailableWords((prev) => (prev.some((w) => w.id === moved.id) ? prev : [...prev, moved]));
+        }
+      }
+      return;
+    }
+
+    // Trường hợp 2: Kéo thả vào cuối vùng đáp án
+    if (targetSlot.zone === 'selected-end') {
+      if (dragItem.source === 'selected') {
+        setSelectedWords((prev) => {
+          const fromIdx = prev.findIndex((w) => w.id === dragItem.id);
+          if (fromIdx === -1 || fromIdx === prev.length - 1) return prev;
+          const next = [...prev];
+          const [moved] = next.splice(fromIdx, 1);
+          next.push(moved);
+          return next;
+        });
+        playChime('pop');
+      } else if (dragItem.source === 'available') {
+        const moved = availableWords.find((w) => w.id === dragItem.id);
+        if (moved) {
+          setAvailableWords((prev) => prev.filter((w) => w.id !== dragItem.id));
+          setSelectedWords((prev) => [...prev, moved]);
+          playChime('pop');
+        }
+      }
+      return;
+    }
+
+    // Trường hợp 3: Thả vào trước hoặc sau 1 thẻ từ cụ thể trong câu đáp án
+    if (typeof targetSlot.index === 'number') {
+      const insertBaseIdx = targetSlot.position === 'after' ? targetSlot.index + 1 : targetSlot.index;
+
+      if (dragItem.source === 'selected') {
+        setSelectedWords((prev) => {
+          const fromIdx = prev.findIndex((w) => w.id === dragItem.id);
+          if (fromIdx === -1) return prev;
+          let targetIdx = insertBaseIdx;
+          if (fromIdx < targetIdx) {
+            targetIdx -= 1;
+          }
+          if (fromIdx === targetIdx) return prev;
+          const next = [...prev];
+          const [moved] = next.splice(fromIdx, 1);
+          next.splice(Math.max(0, Math.min(next.length, targetIdx)), 0, moved);
+          return next;
+        });
+        playChime('pop');
+      } else if (dragItem.source === 'available') {
+        const moved = availableWords.find((w) => w.id === dragItem.id);
+        if (moved) {
+          setAvailableWords((prev) => prev.filter((w) => w.id !== dragItem.id));
+          setSelectedWords((prev) => {
+            const next = [...prev];
+            next.splice(Math.max(0, Math.min(next.length, insertBaseIdx)), 0, moved);
+            return next;
+          });
+          playChime('pop');
+        }
+      }
+    }
+  };
+
+  const resetDragVisuals = () => {
+    setDraggingState(null);
+    setDragOverSlot(null);
+    setTouchGhost(null);
+  };
+
+  // Desktop HTML5 Drag & Drop Handlers
+  const handleDragStartChip = (e, source, wordObj, index) => {
+    if (status !== 'answering') {
+      e.preventDefault();
+      return;
+    }
+    const payload = { source, id: wordObj.id, text: wordObj.text, index };
+    setDraggingState(payload);
+    try {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', wordObj.id);
+    } catch (err) {}
+  };
+
+  const handleDragOverSelectedChip = (e, idx) => {
+    if (!draggingState || status !== 'answering') return;
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    const position = e.clientX < rect.left + rect.width / 2 ? 'before' : 'after';
+    setDragOverSlot((prev) => {
+      if (prev && prev.index === idx && prev.position === position) return prev;
+      return { index: idx, position };
+    });
+  };
+
+  const handleDropOnSelectedChip = (e, idx) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!draggingState) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const position = e.clientX < rect.left + rect.width / 2 ? 'before' : 'after';
+    applyDropMove(draggingState, { index: idx, position });
+    resetDragVisuals();
+  };
+
+  const handleDragOverSelectedZone = (e) => {
+    if (!draggingState || status !== 'answering') return;
+    e.preventDefault();
+    setDragOverSlot((prev) => (prev?.zone === 'selected-end' ? prev : { zone: 'selected-end' }));
+  };
+
+  const handleDropOnSelectedZone = (e) => {
+    e.preventDefault();
+    if (!draggingState) return;
+    applyDropMove(draggingState, dragOverSlot || { zone: 'selected-end' });
+    resetDragVisuals();
+  };
+
+  const handleDragOverAvailableZone = (e) => {
+    if (!draggingState || draggingState.source !== 'selected' || status !== 'answering') return;
+    e.preventDefault();
+    setDragOverSlot((prev) => (prev?.zone === 'available' ? prev : { zone: 'available' }));
+  };
+
+  const handleDropOnAvailableZone = (e) => {
+    e.preventDefault();
+    if (!draggingState) return;
+    applyDropMove(draggingState, { zone: 'available' });
+    resetDragVisuals();
+  };
+
+  // Mobile Touch Drag Handlers (cho phép nhấn giữ & kéo thả mượt trên điện thoại)
+  const handleChipTouchStart = (e, source, wordObj, index) => {
+    if (status !== 'answering' || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    touchDragRef.current = {
+      active: true,
+      started: false,
+      startX: touch.clientX,
+      startY: touch.clientY,
+      item: { source, id: wordObj.id, text: wordObj.text, index },
+    };
+  };
+
+  const handleChipTouchMove = (e) => {
+    const td = touchDragRef.current;
+    if (!td.active || e.touches.length !== 1) return;
+    const touch = e.touches[0];
+    const dx = touch.clientX - td.startX;
+    const dy = touch.clientY - td.startY;
+
+    if (!td.started) {
+      if (Math.hypot(dx, dy) < 8) return;
+      td.started = true;
+      suppressNextClickRef.current = true;
+      setDraggingState(td.item);
+    }
+
+    if (e.cancelable) e.preventDefault();
+    setTouchGhost({ text: td.item.text, x: touch.clientX, y: touch.clientY });
+
+    const el = document.elementFromPoint(touch.clientX, touch.clientY);
+    if (!el) return;
+
+    const chipEl = el.closest('[data-selected-word-index]');
+    if (chipEl) {
+      const idx = Number(chipEl.getAttribute('data-selected-word-index'));
+      const rect = chipEl.getBoundingClientRect();
+      const position = touch.clientX < rect.left + rect.width / 2 ? 'before' : 'after';
+      setDragOverSlot({ index: idx, position });
+      return;
+    }
+
+    if (el.closest('[data-drop-zone="selected"]')) {
+      setDragOverSlot({ zone: 'selected-end' });
+      return;
+    }
+
+    if (el.closest('[data-drop-zone="available"]') && td.item.source === 'selected') {
+      setDragOverSlot({ zone: 'available' });
+      return;
+    }
+
+    setDragOverSlot(null);
+  };
+
+  const handleChipTouchEnd = () => {
+    const td = touchDragRef.current;
+    if (td.active && td.started && td.item && dragOverSlot) {
+      applyDropMove(td.item, dragOverSlot);
+    }
+    touchDragRef.current = { active: false, started: false, startX: 0, startY: 0, item: null };
+    resetDragVisuals();
+    setTimeout(() => {
+      suppressNextClickRef.current = false;
+    }, 80);
   };
 
   // Chuẩn hóa chuỗi để so sánh (bỏ dấu chấm câu, khoảng trắng thừa, viết thường)
@@ -647,84 +877,219 @@ export default function WordScrambleGameModal({
                 </div>
               </div>
 
-              {/* Dropzone: Vùng trả lời (Nơi các thẻ từ được ghép) */}
-              <div
-                style={{
-                  minHeight: '80px',
-                  padding: '14px',
-                  borderRadius: '12px',
-                  border: '2px dashed #cbd5e1',
-                  backgroundColor: '#f8fafc',
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  gap: '8px',
-                  alignItems: 'center',
-                  alignContent: 'flex-start',
-                }}
-              >
-                {selectedWords.length === 0 ? (
-                  <span style={{ fontSize: '0.85rem', color: '#94a3b8', fontStyle: 'italic', margin: 'auto' }}>
-                    Nhấn vào các thẻ từ bên dưới theo thứ tự đúng để ghép câu...
-                  </span>
-                ) : (
-                  selectedWords.map((wordObj) => (
-                    <button
-                      key={wordObj.id}
-                      type="button"
-                      onClick={() => handleDeselectWord(wordObj)}
-                      disabled={status !== 'answering'}
-                      style={{
-                        padding: '8px 16px',
-                        backgroundColor: '#ffffff',
-                        border: '2px solid #0284c7',
-                        borderBottom: '4px solid #0369a1',
-                        borderRadius: '10px',
-                        fontSize: '0.95rem',
-                        fontWeight: '800',
-                        color: '#0369a1',
-                        cursor: status === 'answering' ? 'pointer' : 'default',
-                        boxShadow: '0 2px 4px rgba(0,0,0,0.06)',
-                        transition: 'transform 0.1s ease',
-                      }}
-                      title="Bấm để trả lại thẻ từ"
-                    >
-                      {wordObj.text}
-                    </button>
-                  ))
+              {/* Dropzone: Vùng trả lời (Nơi các thẻ từ được ghép & kéo thả sắp xếp vị trí) */}
+              <div>
+                {selectedWords.length > 0 && status === 'answering' && (
+                  <div
+                    style={{
+                      fontSize: '0.73rem',
+                      fontWeight: '600',
+                      color: '#0369a1',
+                      marginBottom: '6px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                    }}
+                  >
+                    <i className="fa-solid fa-arrows-left-right"></i>
+                    <span>Giữ và kéo thẻ từ để đổi vị trí trong câu, hoặc bấm vào thẻ để trả về kho từ.</span>
+                  </div>
                 )}
+                <div
+                  data-drop-zone="selected"
+                  onDragOver={handleDragOverSelectedZone}
+                  onDrop={handleDropOnSelectedZone}
+                  style={{
+                    minHeight: '84px',
+                    padding: '14px',
+                    borderRadius: '12px',
+                    border:
+                      dragOverSlot?.zone === 'selected-end' || typeof dragOverSlot?.index === 'number'
+                        ? '2px dashed #0284c7'
+                        : '2px dashed #cbd5e1',
+                    backgroundColor:
+                      dragOverSlot?.zone === 'selected-end' || typeof dragOverSlot?.index === 'number'
+                        ? '#f0f9ff'
+                        : '#f8fafc',
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    gap: '8px',
+                    alignItems: 'center',
+                    alignContent: 'flex-start',
+                    transition: 'border-color 0.15s ease, background-color 0.15s ease',
+                  }}
+                >
+                  {selectedWords.length === 0 ? (
+                    <span style={{ fontSize: '0.85rem', color: '#94a3b8', fontStyle: 'italic', margin: 'auto' }}>
+                      Nhấn hoặc kéo các thẻ từ bên dưới lên đây theo thứ tự đúng để ghép câu...
+                    </span>
+                  ) : (
+                    selectedWords.map((wordObj, idx) => {
+                      const isBeingDragged = draggingState?.source === 'selected' && draggingState?.id === wordObj.id;
+                      const showInsertBefore = dragOverSlot?.index === idx && dragOverSlot?.position === 'before' && !isBeingDragged;
+                      const showInsertAfter = dragOverSlot?.index === idx && dragOverSlot?.position === 'after' && !isBeingDragged;
+
+                      return (
+                        <div
+                          key={wordObj.id}
+                          data-selected-word-index={idx}
+                          onDragOver={(e) => handleDragOverSelectedChip(e, idx)}
+                          onDrop={(e) => handleDropOnSelectedChip(e, idx)}
+                          style={{
+                            position: 'relative',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            paddingLeft: showInsertBefore ? '10px' : '0px',
+                            paddingRight: showInsertAfter ? '10px' : '0px',
+                            transition: 'padding 0.12s ease',
+                          }}
+                        >
+                          {showInsertBefore && (
+                            <span
+                              style={{
+                                position: 'absolute',
+                                left: '2px',
+                                top: '4px',
+                                bottom: '4px',
+                                width: '4px',
+                                borderRadius: '4px',
+                                backgroundColor: '#0284c7',
+                              }}
+                            />
+                          )}
+                          <button
+                            type="button"
+                            draggable={status === 'answering'}
+                            onDragStart={(e) => handleDragStartChip(e, 'selected', wordObj, idx)}
+                            onDragEnd={resetDragVisuals}
+                            onTouchStart={(e) => handleChipTouchStart(e, 'selected', wordObj, idx)}
+                            onTouchMove={handleChipTouchMove}
+                            onTouchEnd={handleChipTouchEnd}
+                            onClick={() => handleDeselectWord(wordObj)}
+                            disabled={status !== 'answering'}
+                            style={{
+                              padding: '8px 15px',
+                              backgroundColor: isBeingDragged ? '#e0f2fe' : '#ffffff',
+                              border: isBeingDragged ? '2px dashed #0284c7' : '2px solid #0284c7',
+                              borderBottom: isBeingDragged ? '2px dashed #0284c7' : '4px solid #0369a1',
+                              borderRadius: '10px',
+                              fontSize: '0.95rem',
+                              fontWeight: '800',
+                              color: '#0369a1',
+                              cursor: status === 'answering' ? (isBeingDragged ? 'grabbing' : 'grab') : 'default',
+                              boxShadow: isBeingDragged ? 'none' : '0 2px 4px rgba(0,0,0,0.06)',
+                              opacity: isBeingDragged ? 0.45 : 1,
+                              userSelect: 'none',
+                              WebkitUserSelect: 'none',
+                              touchAction: 'none',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                              transition: 'transform 0.12s ease, opacity 0.12s ease',
+                            }}
+                            title="Giữ để kéo đổi vị trí trong câu • Bấm để trả lại kho từ"
+                          >
+                            {wordObj.text}
+                          </button>
+                          {showInsertAfter && (
+                            <span
+                              style={{
+                                position: 'absolute',
+                                right: '2px',
+                                top: '4px',
+                                bottom: '4px',
+                                width: '4px',
+                                borderRadius: '4px',
+                                backgroundColor: '#0284c7',
+                              }}
+                            />
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
               </div>
 
               {/* Word Bank: Các thẻ từ xáo trộn bên dưới */}
-              <div style={{ marginTop: '10px' }}>
+              <div
+                data-drop-zone="available"
+                onDragOver={handleDragOverAvailableZone}
+                onDrop={handleDropOnAvailableZone}
+                style={{
+                  marginTop: '10px',
+                  padding: dragOverSlot?.zone === 'available' ? '10px' : '0px',
+                  borderRadius: '12px',
+                  border: dragOverSlot?.zone === 'available' ? '2px dashed #94a3b8' : '2px dashed transparent',
+                  backgroundColor: dragOverSlot?.zone === 'available' ? '#f1f5f9' : 'transparent',
+                  transition: 'all 0.15s ease',
+                }}
+              >
                 <span style={{ fontSize: '0.74rem', fontWeight: '700', color: '#64748b', display: 'block', marginBottom: '8px' }}>
-                  Kho thẻ từ vựng (Nhấn để chọn):
+                  Kho thẻ từ vựng (Nhấn hoặc kéo lên câu):
                 </span>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', minHeight: '60px' }}>
-                  {availableWords.map((wordObj) => (
-                    <button
-                      key={wordObj.id}
-                      type="button"
-                      onClick={() => handleSelectWord(wordObj)}
-                      disabled={status !== 'answering'}
-                      style={{
-                        padding: '10px 18px',
-                        backgroundColor: '#ffffff',
-                        border: '2px solid #e2e8f0',
-                        borderBottom: '4px solid #cbd5e1',
-                        borderRadius: '12px',
-                        fontSize: '0.95rem',
-                        fontWeight: '800',
-                        color: '#334155',
-                        cursor: status === 'answering' ? 'pointer' : 'default',
-                        boxShadow: '0 2px 5px rgba(0,0,0,0.06)',
-                        transition: 'all 0.15s ease',
-                      }}
-                    >
-                      {wordObj.text}
-                    </button>
-                  ))}
+                  {availableWords.map((wordObj, idx) => {
+                    const isBeingDragged = draggingState?.source === 'available' && draggingState?.id === wordObj.id;
+                    return (
+                      <button
+                        key={wordObj.id}
+                        type="button"
+                        draggable={status === 'answering'}
+                        onDragStart={(e) => handleDragStartChip(e, 'available', wordObj, idx)}
+                        onDragEnd={resetDragVisuals}
+                        onTouchStart={(e) => handleChipTouchStart(e, 'available', wordObj, idx)}
+                        onTouchMove={handleChipTouchMove}
+                        onTouchEnd={handleChipTouchEnd}
+                        onClick={() => handleSelectWord(wordObj)}
+                        disabled={status !== 'answering'}
+                        style={{
+                          padding: '10px 18px',
+                          backgroundColor: '#ffffff',
+                          border: '2px solid #e2e8f0',
+                          borderBottom: '4px solid #cbd5e1',
+                          borderRadius: '12px',
+                          fontSize: '0.95rem',
+                          fontWeight: '800',
+                          color: '#334155',
+                          cursor: status === 'answering' ? (isBeingDragged ? 'grabbing' : 'grab') : 'default',
+                          boxShadow: '0 2px 5px rgba(0,0,0,0.06)',
+                          opacity: isBeingDragged ? 0.45 : 1,
+                          userSelect: 'none',
+                          WebkitUserSelect: 'none',
+                          touchAction: 'none',
+                          transition: 'all 0.15s ease',
+                        }}
+                      >
+                        {wordObj.text}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
+
+              {/* Thẻ từ bay theo ngón tay khi kéo trên Mobile */}
+              {touchGhost && (
+                <div
+                  style={{
+                    position: 'fixed',
+                    left: `${touchGhost.x}px`,
+                    top: `${touchGhost.y - 24}px`,
+                    transform: 'translate(-50%, -50%) scale(1.06)',
+                    zIndex: 99999,
+                    pointerEvents: 'none',
+                    padding: '8px 16px',
+                    backgroundColor: '#0284c7',
+                    color: '#ffffff',
+                    borderRadius: '10px',
+                    fontSize: '0.95rem',
+                    fontWeight: '800',
+                    boxShadow: '0 10px 24px rgba(2, 132, 199, 0.4)',
+                  }}
+                >
+                  {touchGhost.text}
+                </div>
+              )}
             </>
           ) : null}
         </div>
