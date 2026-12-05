@@ -225,7 +225,7 @@ class GenerateTeacherQuizRequestSerializer(serializers.Serializer):
     """
     topic = serializers.CharField(
         required=True,
-        max_length=255,
+        max_length=1500,
         error_messages={'required': "Vui lòng nhập chủ đề câu hỏi (topic)."}
     )
     level = serializers.ChoiceField(
@@ -306,6 +306,13 @@ class GenerateCourseDescriptionRequestSerializer(serializers.Serializer):
     is_free = serializers.BooleanField(
         required=False,
         default=True
+    )
+    context = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default='',
+        max_length=3000,
+        help_text="Ngữ cảnh hoặc đoạn nháp ban đầu của giảng viên để AI bám sát và mở rộng nội dung."
     )
 
 

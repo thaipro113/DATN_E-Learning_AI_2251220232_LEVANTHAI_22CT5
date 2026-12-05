@@ -28,6 +28,7 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
   const [newTitle, setNewTitle] = useState('');
   const [newSlug, setNewSlug] = useState('');
   const [newDescription, setNewDescription] = useState('');
+  const [newAiContext, setNewAiContext] = useState('');
   const [newCategoryId, setNewCategoryId] = useState('');
   const [newLevel, setNewLevel] = useState('B1');
   const [newStatus, setNewStatus] = useState('PENDING');
@@ -154,6 +155,7 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
       setNewTitle('');
       setNewSlug('');
       setNewDescription('');
+      setNewAiContext('');
       setNewPrice(0);
       setNewOriginalPrice(0);
       setHasDiscount(false);
@@ -174,7 +176,7 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
     }
   };
 
-  // Tự động sinh mô tả khóa học chi tiết và chuyên nghiệp bằng AI
+  // Tự động sinh hoặc mở rộng mô tả khóa học chi tiết và chuyên nghiệp bằng AI (có hỗ trợ ngữ cảnh giảng viên)
   const handleGenerateAIDescription = async () => {
     if (!newTitle.trim()) {
       setToastMsg('Vui lòng nhập "Tiêu đề khóa học" trước để AI có thể viết mô tả phù hợp!');
@@ -184,20 +186,27 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
     setIsGeneratingDesc(true);
     const selectedCat = categories.find((c) => String(c.id) === String(newCategoryId));
     const categoryName = selectedCat ? selectedCat.name : 'Tiếng Anh Tổng Quát';
+    const effectiveContext = (newAiContext || '').trim() || (newDescription || '').trim();
 
     try {
       const res = await aiAPI.generateCourseDescription({
         title: newTitle.trim(),
+        target_type: 'COURSE',
         category: categoryName,
         level: newLevel,
         is_free: isFree,
         price: Number(newPrice || 0),
+        context: effectiveContext,
       });
 
       const aiText = res.data?.data?.description || res.data?.description;
       if (aiText && aiText.length > 50) {
         setNewDescription(aiText.trim());
-        setToastMsg('AI đã tự động tư duy và viết xong bản mô tả chi tiết cho khóa học!');
+        setToastMsg(
+          effectiveContext
+            ? 'AI đã mở rộng mô tả khóa học bám sát ngữ cảnh bạn cung cấp!'
+            : 'AI đã tự động tư duy và viết xong bản mô tả chi tiết cho khóa học!'
+        );
       } else {
         throw new Error('Empty response from AI backend');
       }
@@ -295,10 +304,10 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
               setSelectedCourseForAIQuiz(null);
               setShowAIQuizModal(true);
             }}
-            style={{ backgroundColor: '#0284c7' }}
+            style={{ background: 'linear-gradient(135deg, #0284c7 0%, #6366f1 100%)', border: 'none' }}
           >
-            <i className="fa-solid fa-file-pen"></i>
-            <span>Tạo đề thi mới</span>
+            <i className="fa-solid fa-wand-magic-sparkles"></i>
+            <span>Soạn / AI Sinh đề thi</span>
           </button>
 
           <button
@@ -1140,11 +1149,10 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
               </div>
 
               <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', gap: '8px', flexWrap: 'wrap' }}>
                   <label style={{ fontSize: '0.82rem', fontWeight: '700', color: 'var(--text-main)' }}>
                     Mô tả khóa học:
                   </label>
-                  {/* Tạm thời ẩn nút AI Viết mô tả chi tiết
                   <button
                     type="button"
                     onClick={handleGenerateAIDescription}
@@ -1163,16 +1171,64 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
                       cursor: isGeneratingDesc ? 'not-allowed' : 'pointer',
                       transition: 'all 0.2s ease',
                     }}
-                    title="AI tự động phân tích Tiêu đề, Danh mục, Trình độ CEFR để soạn bản mô tả chuẩn hóa chi tiết cho giảng viên"
+                    title="AI tự động gợi ý mới hoặc mở rộng từ đoạn ngữ cảnh / ý tưởng bạn nhập bên dưới"
                   >
                     <i className={`fa-solid ${isGeneratingDesc ? 'fa-circle-notch fa-spin' : 'fa-wand-magic-sparkles'}`}></i>
-                    <span>{isGeneratingDesc ? 'AI đang viết mô tả...' : 'AI Viết mô tả chi tiết'}</span>
+                    <span>
+                      {isGeneratingDesc
+                        ? 'AI đang mở rộng nội dung...'
+                        : (newAiContext.trim() || newDescription.trim())
+                        ? 'AI Mở rộng từ ngữ cảnh'
+                        : 'AI Gợi ý mô tả chi tiết'}
+                    </span>
                   </button>
-                  */}
                 </div>
+
+                {/* Hộp nhập Ngữ cảnh / Ý tưởng ban đầu để AI mở rộng */}
+                <div
+                  style={{
+                    marginBottom: '8px',
+                    padding: '9px 11px',
+                    borderRadius: '8px',
+                    backgroundColor: '#faf5ff',
+                    border: '1px dashed #c4b5fd',
+                  }}
+                >
+                  <label
+                    style={{
+                      fontSize: '0.74rem',
+                      fontWeight: '700',
+                      color: '#6d28d9',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      marginBottom: '4px',
+                    }}
+                  >
+                    <i className="fa-solid fa-lightbulb"></i>
+                    <span>Ngữ cảnh / Ý tưởng ban đầu để AI mở rộng (tùy chọn):</span>
+                  </label>
+                  <textarea
+                    rows={2}
+                    placeholder="VD: Khóa học tập trung luyện phản xạ giao tiếp công sở cho người đi làm bận rộn, học qua tình huống họp nhóm, viết email và thuyết trình..."
+                    value={newAiContext}
+                    onChange={(e) => setNewAiContext(e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '7px 10px',
+                      borderRadius: '6px',
+                      border: '1px solid #ddd6fe',
+                      backgroundColor: '#ffffff',
+                      fontSize: '0.82rem',
+                      lineHeight: '1.45',
+                      outline: 'none',
+                    }}
+                  />
+                </div>
+
                 <textarea
                   rows={5}
-                  placeholder="Nhập mô tả khóa học, mục tiêu đầu ra và nội dung giảng dạy..."
+                  placeholder="Nhập mô tả khóa học, mục tiêu đầu ra và nội dung giảng dạy (hoặc bấm nút AI ở trên để mở rộng)..."
                   value={newDescription}
                   onChange={(e) => setNewDescription(e.target.value)}
                   style={{

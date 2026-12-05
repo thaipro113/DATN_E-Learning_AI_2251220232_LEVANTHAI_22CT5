@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { assessmentAPI, courseAPI } from '../../services/api';
+import { assessmentAPI, courseAPI, aiAPI } from '../../services/api';
 
 const formatChapterName = (ch, idx = 0) => {
   if (!ch) return 'Chương';
@@ -42,7 +42,9 @@ export default function TeacherManualQuizModal({
   initialChapter = null,
   initialLesson = null,
   initialScope = null,
+  initialTab = 'MANUAL',
 }) {
+  const [activeTab, setActiveTab] = useState(initialTab || 'MANUAL');
   const [scopeType, setScopeType] = useState(initialScope || (initialLesson ? 'LESSON' : initialChapter ? 'CHAPTER' : initialCourse ? 'COURSE' : 'COURSE'));
   const [courses, setCourses] = useState([]);
   const [selectedCourseId, setSelectedCourseId] = useState('');
@@ -58,8 +60,21 @@ export default function TeacherManualQuizModal({
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // State cho bộ câu hỏi giảng viên tự soạn
+  // State cho bộ câu hỏi giảng viên tự soạn (MANUAL)
   const [manualQuestions, setManualQuestions] = useState([createEmptyQuestion('GRAMMAR', 'B1')]);
+
+  // State cho chế độ Sinh Đề Bằng AI (UC_T4)
+  const [aiTopic, setAiTopic] = useState('');
+  const [aiCount, setAiCount] = useState(10);
+  const [isGeneratingAI, setIsGeneratingAI] = useState(false);
+  const [aiQuestions, setAiQuestions] = useState([]);
+
+  useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab || 'MANUAL');
+      setErrorMsg('');
+    }
+  }, [isOpen, initialTab]);
 
   // 1. Nạp danh sách khóa học thực tế của giáo viên
   useEffect(() => {
@@ -202,7 +217,7 @@ export default function TeacherManualQuizModal({
     updatePromptAndTitle(newScope, courseDetail, curCh, curLes);
   };
 
-  // Hàm tự động cập nhật tiêu đề đề thi theo phạm vi
+  // Hàm tự động cập nhật tiêu đề đề thi & chủ đề gợi ý AI theo phạm vi
   const updatePromptAndTitle = (currentScope, cObj, chObj, lesObj) => {
     const cTitle = cObj?.title || 'Khóa học tiếng Anh';
     const cleanChTitle = formatChapterName(chObj, 0);
@@ -210,12 +225,163 @@ export default function TeacherManualQuizModal({
 
     if (currentScope === 'COURSE') {
       setQuizTitle(`Đề thi Tổng hợp Toàn khóa: ${cTitle}`);
+      setAiTopic(
+        `Kiểm tra kiến thức tổng hợp của khóa học "${cTitle}"` +
+        (cObj?.description ? `. Trọng tâm: ${String(cObj.description).slice(0, 260)}` : '')
+      );
     } else if (currentScope === 'CHAPTER') {
       setQuizTitle(`Đề kiểm tra: ${cleanChTitle}`);
+      setAiTopic(
+        `Kiểm tra kiến thức chương "${cleanChTitle}" thuộc khóa học "${cTitle}"` +
+        (chObj?.description ? `. Mục tiêu chương: ${String(chObj.description).slice(0, 220)}` : '')
+      );
     } else if (currentScope === 'LESSON') {
       setQuizTitle(`Bài tập trắc nghiệm: ${cleanLesTitle}`);
+      setAiTopic(
+        `Bài tập thực hành cho bài học "${cleanLesTitle}" (${cleanChTitle} - ${cTitle})` +
+        (lesObj?.content ? `. Nội dung bài học: ${String(lesObj.content).slice(0, 260)}` : '')
+      );
     } else if (currentScope === 'TOPIC') {
       setQuizTitle(`Đề trắc nghiệm: Chủ đề tự do`);
+      setAiTopic('');
+    }
+  };
+
+  // -------------------------------------------------------------
+  // HANDLERS CHO CHẾ ĐỘ SINH ĐỀ BẰNG AI (UC_T4)
+  // -------------------------------------------------------------
+  const handleGenerateAIQuestions = async () => {
+    const topicText = aiTopic.trim() || quizTitle.trim();
+    if (!topicText) {
+      setErrorMsg('Vui lòng nhập Chủ đề / Ngữ cảnh kiến thức để AI sinh đề!');
+      return;
+    }
+
+    setErrorMsg('');
+    setIsGeneratingAI(true);
+    try {
+      const res = await aiAPI.generateTeacherQuiz(topicText, level, Number(aiCount) || 5, skill);
+      const rawList = res.data?.data || res.data || [];
+      if (!Array.isArray(rawList) || rawList.length === 0) {
+        setErrorMsg('AI chưa trả về câu hỏi hợp lệ. Vui lòng thử lại với mô tả chủ đề rõ ràng hơn.');
+        return;
+      }
+
+      const normalized = rawList.map((q) => {
+        const opts = Array.isArray(q.options) && q.options.length > 0
+          ? q.options.map((o) => ({
+              content: String(o.content || '').trim(),
+              is_correct: Boolean(o.is_correct),
+            }))
+          : [
+              { content: '', is_correct: true },
+              { content: '', is_correct: false },
+              { content: '', is_correct: false },
+              { content: '', is_correct: false },
+            ];
+        if (!opts.some((o) => o.is_correct) && opts.length > 0) {
+          opts[0].is_correct = true;
+        }
+        return {
+          content: String(q.content || '').trim(),
+          skill: q.skill || skill,
+          level: q.level || level,
+          explanation_vi: String(q.explanation_vi || q.explanation || '').trim(),
+          points: Number(q.points || 1.0),
+          options: opts,
+        };
+      });
+
+      setAiQuestions(normalized);
+    } catch (err) {
+      console.warn('AI Quiz generation error:', err);
+      setErrorMsg(
+        err?.response?.data?.message ||
+        'Không thể kết nối tới máy chủ AI để sinh câu hỏi. Vui lòng thử lại!'
+      );
+    } finally {
+      setIsGeneratingAI(false);
+    }
+  };
+
+  const handleRemoveAIQuestion = (idx) => {
+    setAiQuestions((prev) => prev.filter((_, i) => i !== idx));
+  };
+
+  const handleMoveAIQuestionsToManual = () => {
+    if (aiQuestions.length === 0) return;
+    setManualQuestions(
+      aiQuestions.map((q) => {
+        const paddedOptions = [...(q.options || [])];
+        while (paddedOptions.length < 4) {
+          paddedOptions.push({ content: '', is_correct: false });
+        }
+        return { ...q, options: paddedOptions.slice(0, 4) };
+      })
+    );
+    setActiveTab('MANUAL');
+    setErrorMsg('');
+  };
+
+  const handleSaveAIQuestionsToDatabase = async () => {
+    if (!quizTitle.trim()) {
+      setErrorMsg('Vui lòng nhập Tiêu đề Đề thi trước khi lưu.');
+      return;
+    }
+    if (aiQuestions.length === 0) {
+      setErrorMsg('Chưa có câu hỏi nào do AI sinh ra để lưu.');
+      return;
+    }
+
+    setErrorMsg('');
+    setIsSaving(true);
+    try {
+      const quizPayload = {
+        title: quizTitle.trim(),
+        description: `Đề thi trắc nghiệm sinh tự động bằng AI (${aiQuestions.length} câu hỏi). Trình độ CEFR ${level} cho kỹ năng ${skill}. Chủ đề: ${(aiTopic || quizTitle).trim().slice(0, 180)}.`,
+        quiz_type: 'PRACTICE',
+        level: level,
+        time_limit_minutes: Math.max(10, aiQuestions.length * 2),
+        passing_score: 70.0,
+        is_published: true,
+        course_id: scopeType !== 'TOPIC' ? (selectedCourseId || courses[0]?.id || null) : null,
+        chapter_id: (scopeType === 'CHAPTER' || scopeType === 'LESSON') && selectedChapterId ? selectedChapterId : null,
+        lesson_id: scopeType === 'LESSON' && selectedLessonId ? selectedLessonId : null,
+      };
+
+      const quizRes = await assessmentAPI.createQuiz(quizPayload);
+      const newQuizId = quizRes.data?.data?.id || quizRes.data?.id;
+
+      for (let i = 0; i < aiQuestions.length; i++) {
+        const q = aiQuestions[i];
+        const validOptions = (q.options || []).filter((o) => o.content && o.content.trim() !== '');
+        const formattedOptions = validOptions.map((opt, idx) => ({
+          content: opt.content.trim(),
+          is_correct: Boolean(opt.is_correct),
+          order_index: idx + 1,
+        }));
+
+        await assessmentAPI.createQuestion(newQuizId, {
+          content: q.content.trim(),
+          question_type: 'SINGLE_CHOICE',
+          skill: q.skill || skill,
+          level: q.level || level,
+          explanation: q.explanation_vi ? q.explanation_vi.trim() : '',
+          points: Number(q.points || 1.0),
+          options: formattedOptions,
+        }).catch((err) => {
+          console.warn(`createQuestion AI ${i + 1} error:`, err);
+        });
+      }
+
+      const successMsg = `Đã lưu thành công đề thi và ${aiQuestions.length} câu hỏi do AI sinh vào Ngân Hàng Đề Thi!`;
+      if (onSaveSuccess) onSaveSuccess(successMsg);
+      onClose();
+    } catch (err) {
+      console.warn('AI Quiz save error:', err);
+      setErrorMsg('Không thể lưu đề thi AI vào CSDL. Vui lòng thử lại.');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -410,15 +576,78 @@ export default function TeacherManualQuizModal({
             </div>
             <div>
               <h3 style={{ fontSize: '1.1rem', fontWeight: '800', color: '#0f172a', margin: 0 }}>
-                Soạn Đề Thi Trắc Nghiệm (Giảng Viên)
+                {activeTab === 'AI' ? 'Sinh Đề Thi Trắc Nghiệm Bằng AI (Giảng Viên)' : 'Soạn Đề Thi Trắc Nghiệm Thủ Công (Giảng Viên)'}
               </h3>
               <p style={{ fontSize: '0.75rem', color: '#475569', margin: '2px 0 0' }}>
-                Giảng viên tự tạo câu hỏi, đáp án đúng và lời giải thích sư phạm chuẩn xác 100%.
+                {activeTab === 'AI'
+                  ? 'Trợ lý AI tự động thiết kế câu hỏi trắc nghiệm, đáp án đúng & giải thích sư phạm theo ngữ cảnh bài giảng.'
+                  : 'Giảng viên tự tạo câu hỏi, đáp án đúng và lời giải thích sư phạm chuẩn xác 100%.'}
               </p>
             </div>
           </div>
           <button onClick={onClose} style={{ fontSize: '1.2rem', color: '#64748b', background: 'none', border: 'none', cursor: 'pointer' }}>
             <i className="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        {/* Mode Switcher Tabs: Tự Soạn Thủ Công | Sinh Đề Bằng AI */}
+        <div
+          style={{
+            display: 'flex',
+            gap: '8px',
+            padding: '10px 24px 0',
+            backgroundColor: '#ffffff',
+            borderBottom: '1px solid #e2e8f0',
+          }}
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('MANUAL');
+              setErrorMsg('');
+            }}
+            style={{
+              padding: '9px 16px',
+              border: 'none',
+              borderBottom: activeTab === 'MANUAL' ? '2.5px solid #0284c7' : '2.5px solid transparent',
+              backgroundColor: 'transparent',
+              color: activeTab === 'MANUAL' ? '#0284c7' : '#64748b',
+              fontWeight: activeTab === 'MANUAL' ? '800' : '600',
+              fontSize: '0.86rem',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              marginBottom: '-1px',
+            }}
+          >
+            <i className="fa-solid fa-pen-to-square"></i>
+            <span>Tự Soạn Đề Thủ Công ({manualQuestions.length} câu)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('AI');
+              setErrorMsg('');
+            }}
+            style={{
+              padding: '9px 16px',
+              border: 'none',
+              borderBottom: activeTab === 'AI' ? '2.5px solid #7c3aed' : '2.5px solid transparent',
+              backgroundColor: 'transparent',
+              color: activeTab === 'AI' ? '#7c3aed' : '#64748b',
+              fontWeight: activeTab === 'AI' ? '800' : '600',
+              fontSize: '0.86rem',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              marginBottom: '-1px',
+            }}
+          >
+            <i className="fa-solid fa-wand-magic-sparkles"></i>
+            <span>Sinh Đề Bằng AI (UC_T4){aiQuestions.length > 0 ? ` (${aiQuestions.length} câu)` : ''}</span>
           </button>
         </div>
 
@@ -564,44 +793,280 @@ export default function TeacherManualQuizModal({
             />
           </div>
 
-          {/* DANH SÁCH CÂU HỎI GIẢNG VIÊN TỰ SOẠN */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              {/* Cấu hình chung cho bộ câu hỏi thủ công */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+          {/* CẤU HÌNH CHUNG: TRÌNH ĐỘ & KỸ NĂNG */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+            <div>
+              <label style={{ fontSize: '0.8rem', fontWeight: '700', display: 'block', marginBottom: '4px' }}>
+                Trình độ CEFR áp dụng:
+              </label>
+              <select
+                value={level}
+                onChange={(e) => setLevel(e.target.value)}
+                style={{ width: '100%', padding: '8px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', fontSize: '0.85rem' }}
+              >
+                <option value="A1">A1 Beginner</option>
+                <option value="A2">A2 Elementary</option>
+                <option value="B1">B1 Intermediate</option>
+                <option value="B2">B2 Upper-Intermediate</option>
+                <option value="C1">C1 Advanced</option>
+                <option value="C2">C2 Mastery</option>
+              </select>
+            </div>
+
+            <div>
+              <label style={{ fontSize: '0.8rem', fontWeight: '700', display: 'block', marginBottom: '4px' }}>
+                Kỹ năng (Skill):
+              </label>
+              <select
+                value={skill}
+                onChange={(e) => setSkill(e.target.value)}
+                style={{ width: '100%', padding: '8px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', fontSize: '0.85rem' }}
+              >
+                <option value="GRAMMAR">Ngữ pháp (Grammar)</option>
+                <option value="VOCABULARY">Từ vựng (Vocabulary)</option>
+                <option value="READING">Kỹ năng Đọc (Reading)</option>
+                <option value="LISTENING">Kỹ năng Nghe (Listening)</option>
+              </select>
+            </div>
+          </div>
+
+          {/* ==============================================================
+              TAB 2: CHẾ ĐỘ SINH ĐỀ BẰNG AI (UC_T4)
+              ============================================================== */}
+          {activeTab === 'AI' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+              <div
+                style={{
+                  padding: '16px',
+                  borderRadius: '10px',
+                  backgroundColor: '#faf5ff',
+                  border: '1px solid #ddd6fe',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '12px',
+                }}
+              >
                 <div>
-                  <label style={{ fontSize: '0.8rem', fontWeight: '700', display: 'block', marginBottom: '4px' }}>
-                    Trình độ CEFR áp dụng:
+                  <label style={{ fontSize: '0.82rem', fontWeight: '800', color: '#5b21b6', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '5px' }}>
+                    <i className="fa-solid fa-sparkles"></i>
+                    <span>Chủ đề / Ngữ cảnh kiến thức cho AI sinh câu hỏi:</span>
                   </label>
-                  <select
-                    value={level}
-                    onChange={(e) => setLevel(e.target.value)}
-                    style={{ width: '100%', padding: '8px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', fontSize: '0.85rem' }}
-                  >
-                    <option value="A1">A1 Beginner</option>
-                    <option value="A2">A2 Elementary</option>
-                    <option value="B1">B1 Intermediate</option>
-                    <option value="B2">B2 Upper-Intermediate</option>
-                    <option value="C1">C1 Advanced</option>
-                    <option value="C2">C2 Mastery</option>
-                  </select>
+                  <textarea
+                    rows={3}
+                    value={aiTopic}
+                    onChange={(e) => setAiTopic(e.target.value)}
+                    placeholder="VD: Thì Hiện Tại Hoàn Thành vs Quá Khứ Đơn, tập trung vào dấu hiệu nhận biết since/for/already/yet và tình huống giao tiếp công sở..."
+                    style={{
+                      width: '100%',
+                      padding: '10px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #c4b5fd',
+                      backgroundColor: '#ffffff',
+                      fontSize: '0.85rem',
+                      lineHeight: '1.5',
+                    }}
+                  />
                 </div>
 
-                <div>
-                  <label style={{ fontSize: '0.8rem', fontWeight: '700', display: 'block', marginBottom: '4px' }}>
-                    Kỹ năng (Skill):
-                  </label>
-                  <select
-                    value={skill}
-                    onChange={(e) => setSkill(e.target.value)}
-                    style={{ width: '100%', padding: '8px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-color)', fontSize: '0.85rem' }}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <label style={{ fontSize: '0.82rem', fontWeight: '700', color: '#4c1d95' }}>Số lượng câu hỏi:</label>
+                    <select
+                      value={aiCount}
+                      onChange={(e) => setAiCount(Number(e.target.value))}
+                      style={{
+                        padding: '7px 12px',
+                        borderRadius: '8px',
+                        border: '1px solid #c4b5fd',
+                        backgroundColor: '#ffffff',
+                        fontSize: '0.84rem',
+                        fontWeight: '700',
+                        color: '#5b21b6',
+                      }}
+                    >
+                      {[10, 20, 30, 40, 50].map((num) => (
+                        <option key={num} value={num}>
+                          {num} câu hỏi
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleGenerateAIQuestions}
+                    disabled={isGeneratingAI}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      padding: '10px 20px',
+                      borderRadius: '8px',
+                      border: 'none',
+                      background: 'linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%)',
+                      color: '#ffffff',
+                      fontWeight: '800',
+                      fontSize: '0.86rem',
+                      cursor: isGeneratingAI ? 'not-allowed' : 'pointer',
+                      boxShadow: '0 4px 12px rgba(124, 58, 237, 0.3)',
+                    }}
                   >
-                    <option value="GRAMMAR">Ngữ pháp (Grammar)</option>
-                    <option value="VOCABULARY">Từ vựng (Vocabulary)</option>
-                    <option value="READING">Kỹ năng Đọc (Reading)</option>
-                    <option value="LISTENING">Kỹ năng Nghe (Listening)</option>
-                  </select>
+                    <i className={`fa-solid ${isGeneratingAI ? 'fa-circle-notch fa-spin' : 'fa-wand-magic-sparkles'}`}></i>
+                    <span>{isGeneratingAI ? 'AI đang thiết kế bộ câu hỏi...' : aiQuestions.length > 0 ? 'Sinh lại bộ câu hỏi mới' : 'Sinh Đề Thi Bằng AI'}</span>
+                  </button>
                 </div>
               </div>
+
+              {/* Xem trước câu hỏi AI đã sinh */}
+              {aiQuestions.length > 0 ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                    <span style={{ fontSize: '0.88rem', fontWeight: '800', color: '#0f172a' }}>
+                      Xem trước bộ câu hỏi AI đã sinh ({aiQuestions.length} câu):
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleMoveAIQuestionsToManual}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '6px 12px',
+                        borderRadius: '6px',
+                        border: '1px solid #0284c7',
+                        backgroundColor: '#f0f9ff',
+                        color: '#0284c7',
+                        fontSize: '0.78rem',
+                        fontWeight: '700',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <i className="fa-solid fa-pen-to-square"></i>
+                      <span>Chuyển sang Tự soạn để chỉnh sửa chi tiết</span>
+                    </button>
+                  </div>
+
+                  {aiQuestions.map((q, qIdx) => (
+                    <div
+                      key={qIdx}
+                      style={{
+                        padding: '14px 16px',
+                        borderRadius: '8px',
+                        border: '1px solid #ddd6fe',
+                        backgroundColor: '#ffffff',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '10px',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <span style={{ backgroundColor: '#7c3aed', color: '#ffffff', fontWeight: '800', fontSize: '0.76rem', padding: '2px 10px', borderRadius: '999px' }}>
+                            Câu {qIdx + 1}
+                          </span>
+                          <span style={{ fontSize: '0.72rem', fontWeight: '700', color: '#6d28d9', backgroundColor: '#f5f3ff', padding: '2px 8px', borderRadius: '4px' }}>
+                            {q.level || level} • {q.skill || skill}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveAIQuestion(qIdx)}
+                          style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', fontSize: '0.76rem', fontWeight: '700' }}
+                        >
+                          <i className="fa-solid fa-trash-can"></i> Xóa
+                        </button>
+                      </div>
+
+                      <div style={{ fontSize: '0.9rem', fontWeight: '700', color: '#0f172a', lineHeight: '1.45' }}>
+                        {q.content}
+                      </div>
+
+                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                        {(q.options || []).map((opt, oIdx) => (
+                          <div
+                            key={oIdx}
+                            style={{
+                              padding: '7px 10px',
+                              borderRadius: '6px',
+                              border: opt.is_correct ? '1.5px solid #10b981' : '1px solid #e2e8f0',
+                              backgroundColor: opt.is_correct ? '#ecfdf5' : '#f8fafc',
+                              color: opt.is_correct ? '#065f46' : '#334155',
+                              fontSize: '0.82rem',
+                              fontWeight: opt.is_correct ? '700' : '500',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '6px',
+                            }}
+                          >
+                            <strong>{String.fromCharCode(65 + oIdx)}.</strong>
+                            <span>{opt.content}</span>
+                            {opt.is_correct && <i className="fa-solid fa-circle-check" style={{ marginLeft: 'auto', color: '#10b981' }}></i>}
+                          </div>
+                        ))}
+                      </div>
+
+                      {q.explanation_vi && (
+                        <div style={{ padding: '7px 10px', borderRadius: '6px', backgroundColor: '#fefce8', border: '1px solid #fef08a', fontSize: '0.78rem', color: '#713f12' }}>
+                          <strong><i className="fa-solid fa-lightbulb"></i> Giải thích:</strong> {q.explanation_vi}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-color)', paddingTop: '14px', flexWrap: 'wrap', gap: '10px' }}>
+                    <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                      Sẵn sàng lưu <strong>{aiQuestions.length} câu hỏi AI</strong> vào Ngân Hàng Đề Thi
+                    </span>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      <button type="button" className="btn-outline" onClick={onClose} disabled={isSaving}>
+                        Đóng
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        onClick={handleSaveAIQuestionsToDatabase}
+                        disabled={isSaving}
+                        style={{ backgroundColor: '#7c3aed', borderColor: '#7c3aed', padding: '9px 18px', fontWeight: '800' }}
+                      >
+                        {isSaving ? (
+                          <>
+                            <i className="fa-solid fa-circle-notch fa-spin"></i>
+                            <span>Đang lưu vào CSDL...</span>
+                          </>
+                        ) : (
+                          <>
+                            <i className="fa-solid fa-cloud-arrow-up"></i>
+                            <span>Lưu {aiQuestions.length} Câu Hỏi AI Vào CSDL</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  style={{
+                    padding: '28px 20px',
+                    textAlign: 'center',
+                    borderRadius: '10px',
+                    border: '1.5px dashed #cbd5e1',
+                    backgroundColor: '#f8fafc',
+                    color: '#64748b',
+                    fontSize: '0.84rem',
+                  }}
+                >
+                  <i className="fa-solid fa-wand-magic-sparkles" style={{ fontSize: '1.8rem', color: '#a78bfa', marginBottom: '8px', display: 'block' }}></i>
+                  Nhập chủ đề hoặc chọn khóa học/chương/bài học ở trên rồi nhấn <strong>"Sinh Đề Thi Bằng AI"</strong> để AI tự động soạn bộ câu hỏi trắc nghiệm chuẩn CEFR!
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ==============================================================
+              TAB 1: DANH SÁCH CÂU HỎI GIẢNG VIÊN TỰ SOẠN THỦ CÔNG
+              ============================================================== */}
+          {activeTab === 'MANUAL' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
 
               {/* Danh sách các câu hỏi tự soạn */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
@@ -842,6 +1307,7 @@ export default function TeacherManualQuizModal({
                 </div>
               </div>
             </div>
+          )}
         </div>
       </div>
     </div>

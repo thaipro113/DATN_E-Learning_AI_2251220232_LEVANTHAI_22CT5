@@ -5597,3 +5597,514 @@ textarea {
 .otp-shake {
   animation: otpShake 0.4s ease;
 }
+
+
+/* ==================== FORGOT PASSWORD 3-STEP INDICATOR ==================== */
+.reset-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.reset-step-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #94a3b8;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  transition: all 0.2s ease;
+}
+
+.reset-step-pill span {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  background: #cbd5e1;
+  color: #ffffff;
+}
+
+.reset-step-pill.active {
+  color: #0369a1;
+  background: #e0f2fe;
+}
+
+.reset-step-pill.active span {
+  background: #0284c7;
+}
+
+.reset-step-line {
+  width: 18px;
+  height: 2px;
+  background: #e2e8f0;
+  border-radius: 2px;
+}
+
+/* ==========================================================================
+   LEXICAL RICH TEXT EDITOR (STUDENT LESSON NOTES)
+   ========================================================================== */
+.lexical-editor-wrap {
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  background-color: #ffffff;
+  overflow: hidden;
+  margin-bottom: 12px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.lexical-editor-wrap:focus-within {
+  border-color: #0284c7;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.12);
+}
+
+.lexical-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 10px;
+  background-color: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.lexical-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.lexical-toolbar-divider {
+  width: 1px;
+  height: 18px;
+  background-color: #cbd5e1;
+  margin: 0 2px;
+}
+
+.lexical-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 28px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: #475569;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.lexical-tool-btn:hover:not(:disabled) {
+  background-color: #e2e8f0;
+  color: #0f172a;
+}
+
+.lexical-tool-btn.active {
+  background-color: #e0f2fe;
+  border-color: #7dd3fc;
+  color: #0284c7;
+}
+
+.lexical-tool-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.lexical-badge {
+  margin-left: auto;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #0369a1;
+  background-color: #e0f2fe;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.lexical-editor-body {
+  position: relative;
+  min-height: 125px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.lexical-content-editable {
+  min-height: 125px;
+  padding: 12px 14px;
+  outline: none;
+  font-size: 0.9rem;
+  line-height: 1.65;
+  color: #1e293b;
+}
+
+.lexical-placeholder {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  right: 14px;
+  color: #94a3b8;
+  font-size: 0.86rem;
+  pointer-events: none;
+  user-select: none;
+}
+
+.lexical-p {
+  margin: 0 0 6px 0;
+}
+.lexical-p:last-child {
+  margin-bottom: 0;
+}
+
+.lexical-h2,
+.lexical-note-rendered h2 {
+  font-size: 1.12rem;
+  font-weight: 800;
+  color: #0f172a;
+  margin: 8px 0 6px;
+}
+
+.lexical-h3,
+.lexical-note-rendered h3 {
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: #0369a1;
+  margin: 6px 0 4px;
+}
+
+.lexical-quote,
+.lexical-note-rendered blockquote {
+  margin: 8px 0;
+  padding: 6px 12px;
+  border-left: 3.5px solid #0284c7;
+  background-color: #f0f9ff;
+  color: #0c4a6e;
+  border-radius: 0 6px 6px 0;
+  font-style: italic;
+}
+
+.lexical-ul,
+.lexical-ol,
+.lexical-note-rendered ul,
+.lexical-note-rendered ol {
+  margin: 6px 0;
+  padding-left: 22px;
+}
+
+.lexical-li,
+.lexical-note-rendered li {
+  margin: 2px 0;
+}
+
+.lexical-bold,
+.lexical-note-rendered strong,
+.lexical-note-rendered b {
+  font-weight: 800;
+}
+
+.lexical-italic,
+.lexical-note-rendered em,
+.lexical-note-rendered i {
+  font-style: italic;
+}
+
+.lexical-underline,
+.lexical-note-rendered u {
+  text-decoration: underline;
+}
+
+.lexical-strike,
+.lexical-note-rendered s {
+  text-decoration: line-through;
+}
+
+.lexical-code,
+.lexical-note-rendered code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.82rem;
+  background-color: #fef3c7;
+  color: #92400e;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+
+.lexical-note-rendered {
+  font-size: 0.88rem;
+  line-height: 1.65;
+  color: #1e293b;
+  background-color: #f8fafc;
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid #f1f5f9;
+  word-break: break-word;
+}
+
+.lexical-note-rendered p {
+  margin: 0 0 6px 0;
+}
+.lexical-note-rendered p:last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 768px) {
+  .lexical-badge {
+    display: none;
+  }
+}
+
+/* ============================================================
+   COURSE CATALOG — ADVANCED MULTI-CRITERIA FILTER BAR
+   ============================================================ */
+.course-advanced-filter-panel {
+  background-color: #ffffff;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  border-radius: 18px;
+  padding: 18px 22px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.03);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.course-filter-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.course-filter-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.course-filter-result-badge {
+  font-size: 0.78rem;
+  color: #0369a1;
+  background-color: #f0f9ff;
+  border: 1px solid #bae6fd;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.course-filter-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #fecaca;
+  background-color: #fef2f2;
+  color: #dc2626;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.course-filter-reset-btn:hover {
+  background-color: #fee2e2;
+}
+
+.course-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.course-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.course-filter-field label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #475569;
+}
+
+.course-filter-field select {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background-color: #f8fafc;
+  color: #0f172a;
+  font-size: 0.84rem;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.course-filter-field select:focus {
+  border-color: #0284c7;
+  background-color: #ffffff;
+  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.12);
+}
+
+.course-filter-levels-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.course-filter-levels-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #334155;
+  white-space: nowrap;
+}
+
+.course-filter-level-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.course-level-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.course-level-pill:hover {
+  border-color: #0284c7;
+  color: #0284c7;
+}
+
+.course-level-pill.active {
+  background-color: #0284c7;
+  border-color: #0284c7;
+  color: #ffffff;
+  box-shadow: 0 2px 6px rgba(2, 132, 199, 0.25);
+}
+
+.course-level-pill-count {
+  font-size: 0.7rem;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background-color: #e2e8f0;
+  color: #334155;
+}
+
+.course-level-pill.active .course-level-pill-count {
+  background-color: rgba(255, 255, 255, 0.25);
+  color: #ffffff;
+}
+
+.course-teacher-scope-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+  border: 1px solid #bae6fd;
+}
+
+.course-teacher-scope-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background-color: #0284c7;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.course-teacher-scope-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.course-teacher-scope-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #7dd3fc;
+  background-color: #ffffff;
+  color: #0369a1;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.course-teacher-scope-clear:hover {
+  background-color: #e0f2fe;
+}
+
+@media (max-width: 1024px) {
+  .course-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .course-advanced-filter-panel {
+    padding: 14px;
+    border-radius: 14px;
+  }
+
+  .course-filter-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .course-filter-levels-row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .course-teacher-scope-clear {
+    width: 100%;
+    justify-content: center;
+  }
+}

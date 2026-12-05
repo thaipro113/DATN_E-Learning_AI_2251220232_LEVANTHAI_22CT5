@@ -5,6 +5,7 @@ import StudentProgressQuizModal from './StudentProgressQuizModal';
 import CourseQuizTakingModal from './CourseQuizTakingModal';
 import CourseQuizzesOverviewModal from './CourseQuizzesOverviewModal';
 import WordScrambleGameModal from './WordScrambleGameModal';
+import LexicalNoteEditor from '../common/LexicalNoteEditor';
 import { learningAPI, courseAPI, assessmentAPI } from '../../services/api';
 import { isYouTubeUrl, getYouTubeEmbedUrl, cleanCourseTitle } from '../../utils/media';
 
@@ -17,6 +18,9 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
   const [completedLessonIds, setCompletedLessonIds] = useState([]);
   const [activeTab, setActiveTab] = useState('content');
   const [userNote, setUserNote] = useState('');
+  const [userNoteHtml, setUserNoteHtml] = useState('');
+  const [noteEditorInitialValue, setNoteEditorInitialValue] = useState('');
+  const [noteEditorSyncVersion, setNoteEditorSyncVersion] = useState(0);
   const [notesList, setNotesList] = useState([]);
   const [editingNoteId, setEditingNoteId] = useState(null);
   const [noteFilter, setNoteFilter] = useState('current');
@@ -191,7 +195,7 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
 
   const displayedNotes = noteFilter === 'current' ? currentLessonNotes : notesList;
 
-  // Thêm hoặc Cập nhật bản ghi ghi chú
+  // Thêm hoặc Cập nhật bản ghi ghi chú (hỗ trợ định dạng Lexical Rich Text HTML + Plain Text)
   const handleSaveNote = () => {
     const trimmed = userNote.trim();
     if (!trimmed) {
@@ -209,6 +213,7 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
           ? {
               ...item,
               content: trimmed,
+              content_html: userNoteHtml || '',
               lesson_id: activeLesson?.id || item.lesson_id,
               lesson_title: activeLesson?.title || item.lesson_title,
               updated_at: timeStr,
@@ -221,6 +226,7 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
       const newNoteRecord = {
         id: 'note_' + Date.now() + '_' + Math.random().toString(36).substr(2, 6),
         content: trimmed,
+        content_html: userNoteHtml || '',
         lesson_id: activeLesson?.id || 'general',
         lesson_title: activeLesson?.title || 'Bài giảng hiện tại',
         chapter_title: activeChapter?.title || 'Chương học',
@@ -234,6 +240,9 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
 
     setNotesList(updatedList);
     setUserNote('');
+    setUserNoteHtml('');
+    setNoteEditorInitialValue('');
+    setNoteEditorSyncVersion((v) => v + 1);
     try {
       localStorage.setItem(notesStorageKey, JSON.stringify(updatedList));
     } catch (e) {
@@ -243,7 +252,10 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
 
   const handleStartEditNote = (note) => {
     setEditingNoteId(note.id);
-    setUserNote(note.content);
+    setUserNote(note.content || '');
+    setUserNoteHtml(note.content_html || '');
+    setNoteEditorInitialValue(note.content_html || note.content || '');
+    setNoteEditorSyncVersion((v) => v + 1);
     const textareaEl = document.getElementById('lesson-note-textarea');
     if (textareaEl) {
       textareaEl.focus();
@@ -254,6 +266,9 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
   const handleCancelEditNote = () => {
     setEditingNoteId(null);
     setUserNote('');
+    setUserNoteHtml('');
+    setNoteEditorInitialValue('');
+    setNoteEditorSyncVersion((v) => v + 1);
   };
 
   const handleDeleteNote = (noteId) => {
@@ -1281,25 +1296,13 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
                     )}
                   </div>
 
-                  <textarea
-                    id="lesson-note-textarea"
-                    rows={4}
-                    value={userNote}
-                    onChange={(e) => setUserNote(e.target.value)}
-                    placeholder="Ghi chép các mẫu câu, cấu trúc ngữ pháp quan trọng, từ mới hoặc lưu ý của bài học..."
-                    style={{
-                      width: '100%',
-                      padding: '12px 14px',
-                      borderRadius: '10px',
-                      border: '1px solid var(--border-color, #cbd5e1)',
-                      fontSize: '0.88rem',
-                      lineHeight: 1.6,
-                      backgroundColor: '#ffffff',
-                      color: 'var(--text-main)',
-                      marginBottom: '10px',
-                      outline: 'none',
-                      resize: 'vertical',
-                      boxSizing: 'border-box',
+                  <LexicalNoteEditor
+                    initialValue={noteEditorInitialValue}
+                    syncVersion={noteEditorSyncVersion}
+                    placeholder="Ghi chép các mẫu câu, cấu trúc ngữ pháp quan trọng, từ mới hoặc lưu ý của bài học (hỗ trợ In đậm, Nghiêng, Tiêu đề, Danh sách, Trích dẫn)..."
+                    onChange={({ html, plainText }) => {
+                      setUserNote(plainText);
+                      setUserNoteHtml(html);
                     }}
                   />
 
@@ -1563,21 +1566,28 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
                             </div>
                           </div>
 
-                          {/* Nội dung bản ghi ghi chú */}
-                          <div
-                            style={{
-                              fontSize: '0.88rem',
-                              lineHeight: 1.65,
-                              color: '#1e293b',
-                              whiteSpace: 'pre-wrap',
-                              backgroundColor: '#f8fafc',
-                              padding: '10px 14px',
-                              borderRadius: '8px',
-                              border: '1px solid #f1f5f9',
-                            }}
-                          >
-                            {note.content}
-                          </div>
+                          {/* Nội dung bản ghi ghi chú (hỗ trợ định dạng Lexical HTML hoặc văn bản thường) */}
+                          {note.content_html ? (
+                            <div
+                              className="lexical-note-rendered"
+                              dangerouslySetInnerHTML={{ __html: note.content_html }}
+                            />
+                          ) : (
+                            <div
+                              style={{
+                                fontSize: '0.88rem',
+                                lineHeight: 1.65,
+                                color: '#1e293b',
+                                whiteSpace: 'pre-wrap',
+                                backgroundColor: '#f8fafc',
+                                padding: '10px 14px',
+                                borderRadius: '8px',
+                                border: '1px solid #f1f5f9',
+                              }}
+                            >
+                              {note.content}
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>

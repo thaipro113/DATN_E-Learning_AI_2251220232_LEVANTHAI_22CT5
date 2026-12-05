@@ -17,6 +17,10 @@ export default function CourseCatalogView({
   // Mặc định luôn mở tab 'Tất cả khóa học' khi truy cập hoặc F5 trang Danh mục Khóa học
   const [activeCatalogTab, setActiveCatalogTab] = useState('ALL');
   const [selectedLevel, setSelectedLevel] = useState('ALL');
+  const [selectedTeacher, setSelectedTeacher] = useState('ALL');
+  const [selectedCategory, setSelectedCategory] = useState('ALL');
+  const [selectedPriceFilter, setSelectedPriceFilter] = useState('ALL');
+  const [sortBy, setSortBy] = useState('DEFAULT');
   const [searchQuery, setSearchQuery] = useState('');
   const [viewingCourse, setViewingCourse] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -24,9 +28,52 @@ export default function CourseCatalogView({
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeCatalogTab, selectedLevel, searchQuery]);
+  }, [activeCatalogTab, selectedLevel, selectedTeacher, selectedCategory, selectedPriceFilter, sortBy, searchQuery]);
 
   const levels = ['ALL', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+
+  // Trích xuất giảng viên (chính & đồng giảng dạy) từ dữ liệu khóa học
+  const getCourseTeachers = (course) => {
+    if (!course) return [];
+    const list = [];
+    const seen = new Set();
+    const pushTeacher = (tObj, fallbackName) => {
+      if (tObj && typeof tObj === 'object') {
+        const name = (tObj.full_name || tObj.name || tObj.email || '').trim();
+        if (!name) return;
+        const key = String(tObj.id || name.toLowerCase());
+        if (!seen.has(key)) {
+          seen.add(key);
+          list.push({
+            key,
+            id: tObj.id || null,
+            name,
+            email: tObj.email || '',
+            avatar_url: tObj.avatar_url || '',
+          });
+        }
+      } else if (fallbackName && String(fallbackName).trim()) {
+        const name = String(fallbackName).trim();
+        const key = name.toLowerCase();
+        if (!seen.has(key)) {
+          seen.add(key);
+          list.push({ key, id: null, name, email: '', avatar_url: '' });
+        }
+      }
+    };
+
+    pushTeacher(course.teacher, course.teacher_name);
+    pushTeacher(course.instructor, course.instructor_name);
+    if (Array.isArray(course.co_teachers)) {
+      course.co_teachers.forEach((ct) => pushTeacher(ct, null));
+    }
+    if (list.length === 0) {
+      list.push({ key: 'tl-english-mentor', id: null, name: 'TL-English Mentor', email: '', avatar_url: '' });
+    }
+    return list;
+  };
+
+  const getPrimaryTeacher = (course) => getCourseTeachers(course)[0];
 
   // Phân chia danh sách khóa học: Đã đăng ký & Chưa đăng ký
   const registeredCourses = useMemo(() => {
@@ -75,26 +122,155 @@ export default function CourseCatalogView({
     return courses.filter((c) => !isCourseEnrolled(c, myCourses));
   }, [courses, myCourses]);
 
-  // Bộ lọc tìm kiếm & CEFR level cho khóa học chưa đăng ký
-  const filteredUnregistered = useMemo(() => {
-    return unregisteredCourses.filter((c) => {
-      const matchLevel = selectedLevel === 'ALL' || c.level === selectedLevel;
-      const matchSearch =
-        c.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (c.category?.name && c.category.name.toLowerCase().includes(searchQuery.toLowerCase()));
-      return matchLevel && matchSearch;
+  // Tổng hợp tất cả khóa học duy nhất để tạo danh sách bộ lọc Giảng viên & Danh mục
+  const allUniqueCourses = useMemo(() => {
+    const map = new Map();
+    [...registeredCourses, ...unregisteredCourses].forEach((c) => {
+      if (c && c.id != null) map.set(String(c.id), c);
     });
-  }, [unregisteredCourses, selectedLevel, searchQuery]);
+    return Array.from(map.values());
+  }, [registeredCourses, unregisteredCourses]);
 
-  // Bộ lọc tìm kiếm cho khóa học đã đăng ký
-  const filteredRegistered = useMemo(() => {
-    return registeredCourses.filter((c) => {
-      const matchSearch =
-        c.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (c.category?.name && c.category.name.toLowerCase().includes(searchQuery.toLowerCase()));
-      return matchSearch;
+  const teacherOptions = useMemo(() => {
+    const map = new Map();
+    allUniqueCourses.forEach((c) => {
+      const teachers = getCourseTeachers(c);
+      teachers.forEach((t) => {
+        if (!map.has(t.key)) {
+          map.set(t.key, {
+            ...t,
+            courseCount: 0,
+            levelsMap: {},
+          });
+        }
+        const entry = map.get(t.key);
+        entry.courseCount += 1;
+        const lvl = (c.level || '').toUpperCase();
+        if (lvl) {
+          entry.levelsMap[lvl] = (entry.levelsMap[lvl] || 0) + 1;
+        }
+      });
     });
-  }, [registeredCourses, searchQuery]);
+    return Array.from(map.values()).sort((a, b) => b.courseCount - a.courseCount || a.name.localeCompare(b.name, 'vi'));
+  }, [allUniqueCourses]);
+
+  const categoryOptions = useMemo(() => {
+    const map = new Map();
+    allUniqueCourses.forEach((c) => {
+      const catName = (c.category?.name || '').trim();
+      if (!catName) return;
+      map.set(catName, (map.get(catName) || 0) + 1);
+    });
+    return Array.from(map.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'vi'));
+  }, [allUniqueCourses]);
+
+  const activeTeacherInfo = useMemo(() => {
+    if (selectedTeacher === 'ALL') return null;
+    return teacherOptions.find((t) => t.key === selectedTeacher) || null;
+  }, [selectedTeacher, teacherOptions]);
+
+  const hasActiveFilters =
+    selectedTeacher !== 'ALL' ||
+    selectedLevel !== 'ALL' ||
+    selectedCategory !== 'ALL' ||
+    selectedPriceFilter !== 'ALL' ||
+    sortBy !== 'DEFAULT' ||
+    searchQuery.trim() !== '';
+
+  const resetAllFilters = () => {
+    setSelectedTeacher('ALL');
+    setSelectedLevel('ALL');
+    setSelectedCategory('ALL');
+    setSelectedPriceFilter('ALL');
+    setSortBy('DEFAULT');
+    setSearchQuery('');
+  };
+
+  // Hàm kiểm tra điều kiện lọc đa tiêu chí dùng chung cho cả đã đăng ký & chưa đăng ký
+  const matchesFilters = (c) => {
+    const matchLevel = selectedLevel === 'ALL' || (c.level || '').toUpperCase() === selectedLevel;
+
+    const courseTeachers = getCourseTeachers(c);
+    const matchTeacher =
+      selectedTeacher === 'ALL' ||
+      courseTeachers.some((t) => t.key === selectedTeacher);
+
+    const matchCategory =
+      selectedCategory === 'ALL' ||
+      (c.category?.name || '').trim() === selectedCategory;
+
+    const isFree = Boolean(c.is_free) || Number(c.price || 0) === 0;
+    const matchPrice =
+      selectedPriceFilter === 'ALL' ||
+      (selectedPriceFilter === 'FREE' && isFree) ||
+      (selectedPriceFilter === 'PAID' && !isFree);
+
+    const q = searchQuery.trim().toLowerCase();
+    const matchSearch =
+      !q ||
+      (c.title || '').toLowerCase().includes(q) ||
+      (c.description || '').toLowerCase().includes(q) ||
+      (c.level || '').toLowerCase().includes(q) ||
+      (c.category?.name || '').toLowerCase().includes(q) ||
+      courseTeachers.some((t) => t.name.toLowerCase().includes(q));
+
+    return matchLevel && matchTeacher && matchCategory && matchPrice && matchSearch;
+  };
+
+  const sortCourses = (list) => {
+    if (sortBy === 'DEFAULT') return list;
+    const copy = [...list];
+    if (sortBy === 'RATING_DESC') {
+      copy.sort((a, b) => (Number(b.average_rating) || 0) - (Number(a.average_rating) || 0));
+    } else if (sortBy === 'STUDENTS_DESC') {
+      copy.sort((a, b) => (Number(b.total_students) || 0) - (Number(a.total_students) || 0));
+    } else if (sortBy === 'PRICE_ASC') {
+      copy.sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
+    } else if (sortBy === 'PRICE_DESC') {
+      copy.sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
+    }
+    return copy;
+  };
+
+  // Bộ lọc tìm kiếm đa tiêu chí cho khóa học chưa đăng ký
+  const filteredUnregistered = useMemo(() => {
+    return sortCourses(unregisteredCourses.filter(matchesFilters));
+  }, [unregisteredCourses, selectedLevel, selectedTeacher, selectedCategory, selectedPriceFilter, sortBy, searchQuery]);
+
+  // Bộ lọc tìm kiếm đa tiêu chí cho khóa học đã đăng ký
+  const filteredRegistered = useMemo(() => {
+    return sortCourses(registeredCourses.filter(matchesFilters));
+  }, [registeredCourses, selectedLevel, selectedTeacher, selectedCategory, selectedPriceFilter, sortBy, searchQuery]);
+
+  // Đếm số khóa học theo từng bậc CEFR dựa theo giảng viên + danh mục + học phí đang chọn
+  const levelCountsForCurrentScope = useMemo(() => {
+    const scopeList =
+      activeCatalogTab === 'REGISTERED'
+        ? registeredCourses
+        : activeCatalogTab === 'UNREGISTERED'
+        ? unregisteredCourses
+        : allUniqueCourses;
+
+    const counts = { ALL: 0, A1: 0, A2: 0, B1: 0, B2: 0, C1: 0, C2: 0 };
+    scopeList.forEach((c) => {
+      const courseTeachers = getCourseTeachers(c);
+      const matchTeacher = selectedTeacher === 'ALL' || courseTeachers.some((t) => t.key === selectedTeacher);
+      const matchCategory = selectedCategory === 'ALL' || (c.category?.name || '').trim() === selectedCategory;
+      const isFree = Boolean(c.is_free) || Number(c.price || 0) === 0;
+      const matchPrice =
+        selectedPriceFilter === 'ALL' ||
+        (selectedPriceFilter === 'FREE' && isFree) ||
+        (selectedPriceFilter === 'PAID' && !isFree);
+      if (matchTeacher && matchCategory && matchPrice) {
+        counts.ALL += 1;
+        const lvl = (c.level || '').toUpperCase();
+        if (counts[lvl] !== undefined) counts[lvl] += 1;
+      }
+    });
+    return counts;
+  }, [activeCatalogTab, registeredCourses, unregisteredCourses, allUniqueCourses, selectedTeacher, selectedCategory, selectedPriceFilter]);
 
   // Hàm render 1 card khóa học chuẩn E-Learning
   const renderCourseCard = (course, isEnrolled) => {
@@ -233,10 +409,33 @@ export default function CourseCatalogView({
               <span className="course-cat-tag" style={{ margin: 0 }}>
                 {course.category?.name || 'Ngữ pháp Tiếng Anh'}
               </span>
-              <span style={{ fontSize: '0.74rem', color: '#64748b', display: 'flex', alignItems: 'center', gap: '4px' }}>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const primaryTeacher = getPrimaryTeacher(course);
+                  if (primaryTeacher) {
+                    setSelectedTeacher(primaryTeacher.key);
+                  }
+                }}
+                title="Bấm để lọc các khóa học của giảng viên này"
+                style={{
+                  fontSize: '0.74rem',
+                  color: selectedTeacher === getPrimaryTeacher(course)?.key ? '#0284c7' : '#64748b',
+                  fontWeight: selectedTeacher === getPrimaryTeacher(course)?.key ? '700' : '500',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                  background: 'none',
+                  border: 'none',
+                  padding: 0,
+                  cursor: 'pointer',
+                  textAlign: 'right',
+                }}
+              >
                 <i className="fa-solid fa-chalkboard-user"></i>
-                <span>{course.instructor?.full_name || course.instructor_name || 'TL-English Mentor'}</span>
-              </span>
+                <span>{getPrimaryTeacher(course)?.name || 'TL-English Mentor'}</span>
+              </button>
             </div>
 
             {/* Đánh giá sao thực tế của học viên */}
@@ -480,12 +679,16 @@ export default function CourseCatalogView({
           <div className="course-search-input-wrap">
             <input
               type="text"
-              placeholder="Tìm kiếm khóa học..."
+              placeholder={
+                activeTeacherInfo
+                  ? `Tìm khóa học của ${activeTeacherInfo.name}...`
+                  : 'Tìm theo tên khóa học, giảng viên, bậc A1-C2...'
+              }
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               style={{
                 width: '100%',
-                padding: '9px 12px 9px 34px',
+                padding: '9px 32px 9px 34px',
                 borderRadius: 'var(--radius-full)',
                 border: '1px solid var(--border-color)',
                 fontSize: '0.85rem',
@@ -504,6 +707,26 @@ export default function CourseCatalogView({
                 fontSize: '0.8rem',
               }}
             ></i>
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                title="Xóa từ khóa"
+                style={{
+                  position: 'absolute',
+                  right: '10px',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  background: 'none',
+                  border: 'none',
+                  color: '#94a3b8',
+                  cursor: 'pointer',
+                  padding: '2px',
+                }}
+              >
+                <i className="fa-solid fa-circle-xmark"></i>
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -738,6 +961,181 @@ export default function CourseCatalogView({
         </button>
       </div>
 
+      {/* 3. THANH TÌM KIẾM & BỘ LỌC NÂNG CAO ĐA TIÊU CHÍ (Giảng viên -> Bậc CEFR -> Danh mục -> Học phí -> Tên khóa học) */}
+      {activeCatalogTab !== 'ROADMAP' && (
+        <div className="course-advanced-filter-panel">
+          <div className="course-filter-row-top">
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <span className="course-filter-title">
+                <i className="fa-solid fa-sliders" style={{ color: '#0284c7' }}></i>
+                <span>Bộ lọc tìm kiếm nâng cao</span>
+              </span>
+              <span className="course-filter-result-badge">
+                Tìm thấy{' '}
+                <strong>
+                  {activeCatalogTab === 'REGISTERED'
+                    ? filteredRegistered.length
+                    : activeCatalogTab === 'UNREGISTERED'
+                    ? filteredUnregistered.length
+                    : filteredRegistered.length + filteredUnregistered.length}
+                </strong>{' '}
+                khóa học
+              </span>
+            </div>
+
+            {hasActiveFilters && (
+              <button type="button" className="course-filter-reset-btn" onClick={resetAllFilters}>
+                <i className="fa-solid fa-rotate-left"></i>
+                <span>Xóa toàn bộ bộ lọc</span>
+              </button>
+            )}
+          </div>
+
+          <div className="course-filter-grid">
+            {/* 1. Lọc theo Giảng viên */}
+            <div className="course-filter-field">
+              <label htmlFor="filter-teacher-select">
+                <i className="fa-solid fa-chalkboard-user" style={{ color: '#0284c7' }}></i>
+                <span>Giảng viên phụ trách</span>
+              </label>
+              <select
+                id="filter-teacher-select"
+                value={selectedTeacher}
+                onChange={(e) => {
+                  setSelectedTeacher(e.target.value);
+                  setSelectedLevel('ALL');
+                }}
+              >
+                <option value="ALL">Tất cả giảng viên ({teacherOptions.length})</option>
+                {teacherOptions.map((t) => (
+                  <option key={t.key} value={t.key}>
+                    {t.name} ({t.courseCount} khóa học)
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* 2. Lọc theo Danh mục */}
+            <div className="course-filter-field">
+              <label htmlFor="filter-category-select">
+                <i className="fa-solid fa-folder-open" style={{ color: '#7c3aed' }}></i>
+                <span>Danh mục khóa học</span>
+              </label>
+              <select
+                id="filter-category-select"
+                value={selectedCategory}
+                onChange={(e) => setSelectedCategory(e.target.value)}
+              >
+                <option value="ALL">Tất cả danh mục</option>
+                {categoryOptions.map((cat) => (
+                  <option key={cat.name} value={cat.name}>
+                    {cat.name} ({cat.count})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* 3. Lọc theo Học phí */}
+            <div className="course-filter-field">
+              <label htmlFor="filter-price-select">
+                <i className="fa-solid fa-tag" style={{ color: '#059669' }}></i>
+                <span>Hình thức học phí</span>
+              </label>
+              <select
+                id="filter-price-select"
+                value={selectedPriceFilter}
+                onChange={(e) => setSelectedPriceFilter(e.target.value)}
+              >
+                <option value="ALL">Tất cả (Miễn phí & Trả phí)</option>
+                <option value="FREE">Chỉ khóa Miễn phí</option>
+                <option value="PAID">Chỉ khóa Trả phí</option>
+              </select>
+            </div>
+
+            {/* 4. Sắp xếp */}
+            <div className="course-filter-field">
+              <label htmlFor="filter-sort-select">
+                <i className="fa-solid fa-arrow-down-wide-short" style={{ color: '#d97706' }}></i>
+                <span>Sắp xếp theo</span>
+              </label>
+              <select
+                id="filter-sort-select"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+              >
+                <option value="DEFAULT">Mặc định hệ thống</option>
+                <option value="RATING_DESC">Đánh giá sao cao nhất</option>
+                <option value="STUDENTS_DESC">Nhiều học viên nhất</option>
+                <option value="PRICE_ASC">Học phí thấp → cao</option>
+                <option value="PRICE_DESC">Học phí cao → thấp</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Dải nút chọn Trình độ CEFR (Tự động cập nhật số lượng theo Giảng viên đang chọn!) */}
+          <div className="course-filter-levels-row">
+            <span className="course-filter-levels-label">
+              <i className="fa-solid fa-signal" style={{ color: '#0284c7' }}></i>
+              <span>{activeTeacherInfo ? `Bậc học của ${activeTeacherInfo.name}:` : 'Trình độ CEFR:'}</span>
+            </span>
+            <div className="course-filter-level-pills">
+              {levels.map((lvl) => {
+                const count = levelCountsForCurrentScope[lvl] ?? 0;
+                const isSelected = selectedLevel === lvl;
+                return (
+                  <button
+                    key={lvl}
+                    type="button"
+                    onClick={() => setSelectedLevel(lvl)}
+                    className={`course-level-pill ${isSelected ? 'active' : ''}`}
+                    style={{
+                      opacity: lvl !== 'ALL' && count === 0 && !isSelected ? 0.55 : 1,
+                    }}
+                  >
+                    <span>{lvl === 'ALL' ? 'Tất cả bậc' : lvl}</span>
+                    <span className="course-level-pill-count">{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Banner ngữ cảnh khi đang lọc sâu trong 1 Giảng viên cụ thể */}
+          {activeTeacherInfo && (
+            <div className="course-teacher-scope-banner">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                <div className="course-teacher-scope-avatar">
+                  {activeTeacherInfo.avatar_url ? (
+                    <img src={activeTeacherInfo.avatar_url} alt={activeTeacherInfo.name} />
+                  ) : (
+                    <i className="fa-solid fa-chalkboard-user"></i>
+                  )}
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.88rem', fontWeight: '800', color: '#0c4a6e' }}>
+                    Đang xem khóa học của giảng viên: <span style={{ color: '#0284c7' }}>{activeTeacherInfo.name}</span>
+                  </div>
+                  <div style={{ fontSize: '0.77rem', color: '#475569' }}>
+                    Bạn có thể chọn bậc <strong>A1–C2</strong> ở trên hoặc nhập tên khóa học vào ô tìm kiếm để lọc sâu hơn.
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedTeacher('ALL');
+                  setSelectedLevel('ALL');
+                }}
+                className="course-teacher-scope-clear"
+              >
+                <i className="fa-solid fa-xmark"></i>
+                <span>Xem mọi giảng viên</span>
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* =========================================================================
           TAB ĐẶC BIỆT: LỘ TRÌNH THEO TỪNG GIAI ĐOẠN (TÍCH HỢP TRONG KHÓA HỌC)
           ========================================================================= */}
@@ -839,11 +1237,13 @@ export default function CourseCatalogView({
                 style={{ fontSize: '2.4rem', color: '#94a3b8', marginBottom: '10px', display: 'block' }}
               ></i>
               <h4 style={{ margin: '0 0 6px 0', fontSize: '1rem', fontWeight: '800', color: '#334155' }}>
-                {searchQuery ? 'Không tìm thấy khóa học đã đăng ký phù hợp với từ khóa' : 'Bạn chưa đăng ký khóa học nào'}
+                {hasActiveFilters
+                  ? 'Không tìm thấy khóa học đã đăng ký phù hợp với bộ lọc hiện tại'
+                  : 'Bạn chưa đăng ký khóa học nào'}
               </h4>
               <p style={{ margin: 0, fontSize: '0.84rem', color: '#64748b' }}>
-                {searchQuery
-                  ? 'Vui lòng thử tìm kiếm với từ khóa khác.'
+                {hasActiveFilters
+                  ? 'Hãy thử chọn giảng viên khác, bậc CEFR khác hoặc nhấn "Xóa toàn bộ bộ lọc".'
                   : 'Hãy khám phá các khóa học bên dưới và bấm "Đăng ký" để bắt đầu lộ trình học nhé!'}
               </p>
             </div>
@@ -903,30 +1303,18 @@ export default function CourseCatalogView({
               </div>
             </div>
 
-            {/* Level Filter Pills */}
-            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-              {levels.map((lvl) => (
-                <button
-                  key={lvl}
-                  type="button"
-                  onClick={() => setSelectedLevel(lvl)}
-                  style={{
-                    padding: '5px 13px',
-                    borderRadius: 'var(--radius-full)',
-                    fontSize: '0.78rem',
-                    fontWeight: '700',
-                    border: '1px solid',
-                    borderColor: selectedLevel === lvl ? '#0284c7' : '#cbd5e1',
-                    backgroundColor: selectedLevel === lvl ? '#0284c7' : '#ffffff',
-                    color: selectedLevel === lvl ? '#ffffff' : '#475569',
-                    cursor: 'pointer',
-                    transition: 'all 0.15s ease',
-                  }}
-                >
-                  {lvl === 'ALL' ? 'Tất cả trình độ' : `Trình độ ${lvl}`}
-                </button>
-              ))}
-            </div>
+            <span
+              style={{
+                fontSize: '0.82rem',
+                fontWeight: '700',
+                color: '#0284c7',
+                backgroundColor: '#e0f2fe',
+                padding: '4px 12px',
+                borderRadius: '20px',
+              }}
+            >
+              {filteredUnregistered.length} khóa học
+            </span>
           </div>
 
           {/* Grid or Empty State */}

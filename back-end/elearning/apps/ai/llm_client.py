@@ -88,23 +88,23 @@ class BaseLLMProvider(ABC):
         pass
 
     @abstractmethod
-    def generate_course_description(self, title: str, category: str = 'Tiếng Anh', level: str = 'B1', is_free: bool = True, price: float = 0.0) -> str:
+    def generate_course_description(self, title: str, category: str = 'Tiếng Anh', level: str = 'B1', is_free: bool = True, price: float = 0.0, context: str = '') -> str:
         """
-        Tự động tư duy và soạn thảo mô tả khóa học chi tiết, sâu sắc bằng AI dựa trên tiêu đề và thông tin khóa học.
-        """
-        pass
-
-    @abstractmethod
-    def generate_chapter_description(self, course_title: str, chapter_title: str, level: str = 'B1') -> str:
-        """
-        Tự động sinh mô tả mục tiêu chương học súc tích, vừa đủ bằng AI.
+        Tự động tư duy và soạn thảo / mở rộng mô tả khóa học chi tiết bằng AI dựa trên tiêu đề, thông tin và ngữ cảnh giảng viên cung cấp.
         """
         pass
 
     @abstractmethod
-    def generate_lesson_content(self, course_title: str, chapter_title: str, lesson_title: str, level: str = 'B1') -> str:
+    def generate_chapter_description(self, course_title: str, chapter_title: str, level: str = 'B1', context: str = '') -> str:
         """
-        Tự động sinh tóm tắt nội dung trọng tâm bài giảng súc tích bằng AI.
+        Tự động sinh / mở rộng mô tả mục tiêu chương học bằng AI dựa trên ngữ cảnh giảng viên cung cấp.
+        """
+        pass
+
+    @abstractmethod
+    def generate_lesson_content(self, course_title: str, chapter_title: str, lesson_title: str, level: str = 'B1', context: str = '') -> str:
+        """
+        Tự động sinh / mở rộng nội dung trọng tâm bài giảng bằng AI dựa trên ngữ cảnh giảng viên cung cấp.
         """
         pass
 
@@ -312,32 +312,18 @@ class GeminiLLMProvider(BaseLLMProvider):
 
     def generate_quiz_questions(self, prompt: str) -> List[Dict[str, Any]]:
         """
-        Sinh câu hỏi trắc nghiệm qua Gemini API có cấu trúc JSON.
+        Sinh câu hỏi trắc nghiệm qua Gemini REST API có cấu trúc JSON.
         """
-        if self.client and HAS_GOOGLE_GENAI:
+        if self.api_key:
             try:
-                config = types.GenerateContentConfig(
+                raw_text, _, _ = self._call_gemini_rest(
+                    prompt_text=prompt,
                     system_instruction=QUIZ_GENERATOR_SYSTEM_PROMPT,
                     temperature=0.7,
-                    max_output_tokens=8192,
-                    response_mime_type="application/json"
+                    max_output_tokens=6144,
+                    json_mode=True
                 )
-
-                response = self.client.models.generate_content(
-                    model=self.model,
-                    contents=prompt,
-                    config=config
-                )
-
-                raw_text = response.text.strip()
-                if raw_text.startswith('```json'):
-                    raw_text = raw_text[7:]
-                if raw_text.startswith('```'):
-                    raw_text = raw_text[3:]
-                if raw_text.endswith('```'):
-                    raw_text = raw_text[:-3]
-
-                data = json.loads(raw_text.strip())
+                data = json.loads(self._clean_json_text(raw_text))
                 if isinstance(data, list):
                     return data
                 if isinstance(data, dict) and 'questions' in data:
@@ -346,87 +332,127 @@ class GeminiLLMProvider(BaseLLMProvider):
             except Exception as e:
                 logger.warning(f"Gemini Quiz Generation failed: {e}. Trying Groq fallback...")
                 groq_key = os.getenv('GROQ_API_KEY') or getattr(settings, 'GROQ_API_KEY', '')
-                if groq_key:
-                    return GroqLLMProvider(api_key=groq_key).generate_quiz_questions(prompt)
+                if groq_key and groq_key.startswith('gsk_'):
+                    return GroqLLMProvider(api_key=groq_key).generate_quiz_questions(prompt, allow_gemini_fallback=False)
 
         return FallbackMockLLMProvider().generate_quiz_questions(prompt)
 
-    def generate_course_description(self, title: str, category: str = 'Tiếng Anh', level: str = 'B1', is_free: bool = True, price: float = 0.0) -> str:
+    def generate_course_description(self, title: str, category: str = 'Tiếng Anh', level: str = 'B1', is_free: bool = True, price: float = 0.0, context: str = '') -> str:
+        context_clean = (context or '').strip()
+        context_block = (
+            f"\n\nNGỮ CẢNH / Ý TƯỞNG BAN ĐẦU TỪ GIẢNG VIÊN (BẮT BUỘC BÁM SÁT VÀ MỞ RỘNG TỪ ĐÂY):\n"
+            f"\"\"\"\n{context_clean}\n\"\"\"\n"
+            f"Yêu cầu quan trọng: Giữ trọn tinh thần, các điểm nhấn, ví dụ và định hướng giảng dạy trong đoạn ngữ cảnh trên, "
+            f"sau đó mở rộng, triển khai chi tiết và biên tập chuyên nghiệp hơn thành mô tả khóa học hoàn chỉnh."
+            if context_clean else ""
+        )
         prompt = (
             f"Bạn là chuyên gia thiết kế giáo trình tiếng Anh chuẩn CEFR. "
-            f"Hãy tự động tư duy và viết một bài mô tả khóa học súc tích, vừa đủ (khoảng 150 - 200 từ), "
+            f"Hãy tư duy và viết bài mô tả khóa học súc tích, chuyên nghiệp (khoảng {'180 - 260' if context_clean else '150 - 200'} từ), "
             f"BẮT BUỘC cách đoạn rõ ràng bằng 2 dấu xuống dòng (\\n\\n) giữa các phần.\n\n"
             f"Thông tin khóa học:\n"
             f"- Tiêu đề: {title}\n"
             f"- Chuyên mục: {category}\n"
             f"- Trình độ: CEFR {level}\n"
-            f"- Học phí: {'Miễn phí 100%' if is_free or float(price) == 0 else f'{int(price):,} VNĐ'}\n\n"
+            f"- Học phí: {'Miễn phí 100%' if is_free or float(price) == 0 else f'{int(price):,} VNĐ'}"
+            f"{context_block}\n\n"
             f"Bố cục yêu cầu (mỗi phần cách nhau bằng 2 dòng xuống hàng \\n\\n):\n"
-            f"**TỔNG QUAN & Ý NGHĨA KHÓA HỌC:** (2-3 câu ngắn gọn về trọng tâm bài học)\n\n"
-            f"**MỤC TIÊU ĐẦU RA (CEFR {level}):** (2-3 gạch đầu dòng kỹ năng đạt được)\n\n"
+            f"**TỔNG QUAN & Ý NGHĨA KHÓA HỌC:** (2-3 câu rõ ràng về trọng tâm và điểm nổi bật)\n\n"
+            f"**MỤC TIÊU ĐẦU RA (CEFR {level}):** (3 gạch đầu dòng kỹ năng đạt được cụ thể)\n\n"
             f"**PHƯƠNG PHÁP HỌC TẬP VÀ TRỢ LÝ AI:** (1-2 câu về ứng dụng thực hành & AI hỗ trợ)\n\n"
             f"**ĐỐI TƯỢNG PHÙ HỢP:** (1 câu ngắn gọn)\n\n"
             f"**LỜI KHUYÊN TỪ GIẢNG VIÊN:** (1 câu truyền cảm hứng)\n\n"
-            f"Hãy viết vừa đủ, không dài dòng, không viết liền tù tì thành một khối văn bản."
+            f"Hãy viết mạch lạc bằng tiếng Việt, không viết liền tù tì thành một khối văn bản."
         )
-        if self.client:
+        if self.api_key:
             try:
-                response = self.client.models.generate_content(
-                    model=self.model,
-                    contents=prompt
+                text_out, _, _ = self._call_gemini_rest(
+                    prompt_text=prompt,
+                    temperature=0.7,
+                    max_output_tokens=1024,
+                    json_mode=False
                 )
-                if response.text:
-                    return response.text.strip()
+                if text_out:
+                    return text_out.strip()
             except Exception as e:
                 logger.warning(f"Gemini Course Description failed: {e}. Trying Groq fallback...")
                 groq_key = os.getenv('GROQ_API_KEY') or getattr(settings, 'GROQ_API_KEY', '')
-                if groq_key:
-                    return GroqLLMProvider(api_key=groq_key).generate_course_description(title, category, level, is_free, price)
+                if groq_key and groq_key.startswith('gsk_'):
+                    return GroqLLMProvider(api_key=groq_key).generate_course_description(
+                        title, category, level, is_free, price, context=context_clean, allow_gemini_fallback=False
+                    )
 
-        return FallbackMockLLMProvider().generate_course_description(title, category, level, is_free, price)
+        return FallbackMockLLMProvider().generate_course_description(title, category, level, is_free, price, context=context_clean)
 
-    def generate_chapter_description(self, course_title: str, chapter_title: str, level: str = 'B1') -> str:
+    def generate_chapter_description(self, course_title: str, chapter_title: str, level: str = 'B1', context: str = '') -> str:
+        context_clean = (context or '').strip()
+        context_block = (
+            f"\n\nNgữ cảnh / Ý tưởng ban đầu của giảng viên (hãy bám sát, giữ các ý chính và mở rộng chi tiết hơn):\n"
+            f"\"\"\"\n{context_clean}\n\"\"\""
+            if context_clean else ""
+        )
         prompt = (
             f"Bạn là giảng viên tiếng Anh. Dựa vào khóa học '{course_title}' (CEFR {level}) và tên chương học '{chapter_title}', "
-            f"hãy viết mô tả mục tiêu của chương học này súc tích, vừa đủ (khoảng 30 - 50 từ), có xuống dòng rõ ràng.\n"
-            f"Ví dụ cấu trúc:\n"
-            f"Mục tiêu: Nắm vững bản chất và cấu trúc...\n"
-            f"Ứng dụng: Tự tin vận dụng vào các bài thi và giao tiếp thực tế."
+            f"hãy viết mô tả mục tiêu của chương học này súc tích, rõ ràng (khoảng {'60 - 110' if context_clean else '35 - 60'} từ), có xuống dòng giữa các phần.{context_block}\n\n"
+            f"Cấu trúc:\n"
+            f"🎯 Mục tiêu: ...\n"
+            f"📘 Nội dung cốt lõi: ...\n"
+            f"💡 Ứng dụng thực tế: ..."
         )
-        if self.client:
+        if self.api_key:
             try:
-                response = self.client.models.generate_content(model=self.model, contents=prompt)
-                if response.text:
-                    return response.text.strip()
+                text_out, _, _ = self._call_gemini_rest(
+                    prompt_text=prompt,
+                    temperature=0.7,
+                    max_output_tokens=600,
+                    json_mode=False
+                )
+                if text_out:
+                    return text_out.strip()
             except Exception as e:
                 logger.warning(f"Gemini Chapter Description failed: {e}. Trying Groq...")
                 groq_key = os.getenv('GROQ_API_KEY') or getattr(settings, 'GROQ_API_KEY', '')
-                if groq_key:
-                    return GroqLLMProvider(api_key=groq_key).generate_chapter_description(course_title, chapter_title, level)
+                if groq_key and groq_key.startswith('gsk_'):
+                    return GroqLLMProvider(api_key=groq_key).generate_chapter_description(
+                        course_title, chapter_title, level, context=context_clean, allow_gemini_fallback=False
+                    )
 
-        return FallbackMockLLMProvider().generate_chapter_description(course_title, chapter_title, level)
+        return FallbackMockLLMProvider().generate_chapter_description(course_title, chapter_title, level, context=context_clean)
 
-    def generate_lesson_content(self, course_title: str, chapter_title: str, lesson_title: str, level: str = 'B1') -> str:
+    def generate_lesson_content(self, course_title: str, chapter_title: str, lesson_title: str, level: str = 'B1', context: str = '') -> str:
+        context_clean = (context or '').strip()
+        context_block = (
+            f"\n\nĐoạn ngữ cảnh / dàn ý ban đầu của giảng viên (BẮT BUỘC giữ nguyên các ý chính, công thức hoặc ví dụ giảng viên đưa ra và mở rộng đầy đủ, dễ hiểu hơn):\n"
+            f"\"\"\"\n{context_clean}\n\"\"\""
+            if context_clean else ""
+        )
         prompt = (
             f"Bạn là giảng viên tiếng Anh. Dựa vào khóa học '{course_title}', chương '{chapter_title}' và bài giảng '{lesson_title}' (CEFR {level}), "
-            f"hãy tóm tắt nội dung trọng tâm và ghi chú cần nhớ cho bài giảng này súc tích, vừa đủ (khoảng 40 - 60 từ), chia thành các gạch đầu dòng rõ ràng.\n"
+            f"hãy viết phần nội dung trọng tâm và ghi chú cần nhớ cho bài giảng (khoảng {'100 - 180' if context_clean else '50 - 90'} từ), chia thành các gạch đầu dòng rõ ràng.{context_block}\n\n"
             f"Bao gồm:\n"
             f"- Khái niệm / Quy tắc chính\n"
-            f"- Công thức hoặc cấu trúc ví dụ\n"
-            f"- Lưu ý quan trọng tránh nhầm lẫn"
+            f"- Công thức hoặc cấu trúc kèm ví dụ minh họa chuẩn tiếng Anh + dịch nghĩa\n"
+            f"- Lưu ý quan trọng tránh nhầm lẫn / mẹo ghi nhớ nhanh"
         )
-        if self.client:
+        if self.api_key:
             try:
-                response = self.client.models.generate_content(model=self.model, contents=prompt)
-                if response.text:
-                    return response.text.strip()
+                text_out, _, _ = self._call_gemini_rest(
+                    prompt_text=prompt,
+                    temperature=0.7,
+                    max_output_tokens=900,
+                    json_mode=False
+                )
+                if text_out:
+                    return text_out.strip()
             except Exception as e:
                 logger.warning(f"Gemini Lesson Content failed: {e}. Trying Groq...")
                 groq_key = os.getenv('GROQ_API_KEY') or getattr(settings, 'GROQ_API_KEY', '')
-                if groq_key:
-                    return GroqLLMProvider(api_key=groq_key).generate_lesson_content(course_title, chapter_title, lesson_title, level)
+                if groq_key and groq_key.startswith('gsk_'):
+                    return GroqLLMProvider(api_key=groq_key).generate_lesson_content(
+                        course_title, chapter_title, lesson_title, level, context=context_clean, allow_gemini_fallback=False
+                    )
 
-        return FallbackMockLLMProvider().generate_lesson_content(course_title, chapter_title, lesson_title, level)
+        return FallbackMockLLMProvider().generate_lesson_content(course_title, chapter_title, lesson_title, level, context=context_clean)
 
     def analyze_question(self, question_data: Dict[str, Any]) -> Dict[str, Any]:
         groq_key = os.getenv('GROQ_API_KEY') or getattr(settings, 'GROQ_API_KEY', '')
@@ -622,52 +648,42 @@ class GroqLLMProvider(BaseLLMProvider):
 
         return FallbackMockLLMProvider().analyze_speech_intonation(target_sentence, spoken_text, score, words_analysis)
 
-    def generate_quiz_questions(self, prompt: str) -> List[Dict[str, Any]]:
-        import urllib.request
-        payload = {
-            'model': self.model,
-            'messages': [
-                {'role': 'system', 'content': QUIZ_GENERATOR_SYSTEM_PROMPT},
-                {'role': 'user', 'content': prompt}
-            ],
-            'temperature': 0.7,
-            'max_tokens': 6000,
-            'response_format': {'type': 'json_object'}
-        }
-
+    def generate_quiz_questions(self, prompt: str, allow_gemini_fallback: bool = True) -> List[Dict[str, Any]]:
         try:
-            req = urllib.request.Request(
-                self.endpoint,
-                data=json.dumps(payload).encode('utf-8'),
-                headers={
-                    'Content-Type': 'application/json',
-                    'Authorization': f"Bearer {self.api_key}",
-                    'User-Agent': 'Mozilla/5.0'
-                }
+            raw_json, _, _ = self._call_groq_with_fallback(
+                messages=[
+                    {'role': 'system', 'content': QUIZ_GENERATOR_SYSTEM_PROMPT},
+                    {'role': 'user', 'content': prompt}
+                ],
+                temperature=0.7,
+                max_tokens=6000,
+                json_mode=True
             )
-            with urllib.request.urlopen(req, timeout=60) as response:
-                result = json.loads(response.read().decode('utf-8'))
-                raw_json = result['choices'][0]['message']['content']
-                data = json.loads(raw_json)
-                if isinstance(data, list):
-                    return data
-                if isinstance(data, dict) and 'questions' in data:
-                    return data['questions']
-                return []
+            data = json.loads(GeminiLLMProvider._clean_json_text(raw_json))
+            if isinstance(data, list):
+                return data
+            if isinstance(data, dict) and 'questions' in data:
+                return data['questions']
+            return []
         except Exception as e:
-            logger.warning(f"Groq Quiz Generation failed: {e}. Falling back to Mock Provider.")
+            logger.warning(f"Groq Quiz Generation failed: {e}. Trying Gemini fallback...")
+            if allow_gemini_fallback:
+                gemini_key = os.getenv('GEMINI_API_KEY') or getattr(settings, 'GEMINI_API_KEY', '')
+                if gemini_key:
+                    return GeminiLLMProvider(api_key=gemini_key, model='gemini-3.5-flash-lite').generate_quiz_questions(prompt)
 
         return FallbackMockLLMProvider().generate_quiz_questions(prompt)
 
-    def generate_course_description(self, title: str, category: str = 'Tiếng Anh', level: str = 'B1', is_free: bool = True, price: float = 0.0) -> str:
-        import urllib.request
+    def generate_course_description(self, title: str, category: str = 'Tiếng Anh', level: str = 'B1', is_free: bool = True, price: float = 0.0, context: str = '', allow_gemini_fallback: bool = True) -> str:
+        context_clean = (context or '').strip()
         system_instruction = (
             "Bạn là chuyên gia giáo dục và thiết kế giáo trình tiếng Anh chuẩn CEFR. "
-            "Nhiệm vụ của bạn là dựa vào tiêu đề khóa học, danh mục và trình độ CEFR để soạn thảo "
-            "bài mô tả khóa học súc tích, vừa đủ (khoảng 150 - 200 từ) bằng tiếng Việt cho giảng viên. "
+            "Nhiệm vụ của bạn là dựa vào tiêu đề khóa học, danh mục, trình độ CEFR và đặc biệt là NGỮ CẢNH / ĐOẠN NHÁP của giảng viên (nếu có) "
+            "để soạn thảo hoặc mở rộng thành bài mô tả khóa học chuyên nghiệp, rõ ràng bằng tiếng Việt. "
+            "Nếu giảng viên có cung cấp ngữ cảnh ban đầu, BẮT BUỘC giữ trọn các ý tưởng, điểm nhấn và nội dung chuyên môn đó rồi mở rộng mạch lạc hơn. "
             "BẮT BUỘC cách đoạn rõ ràng bằng 2 dấu xuống dòng (\\n\\n) giữa các phần:\n\n"
-            "**TỔNG QUAN & Ý NGHĨA KHÓA HỌC:** (2-3 câu ngắn gọn về trọng tâm bài học)\n\n"
-            "**MỤC TIÊU ĐẦU RA (CEFR {level}):** (2-3 gạch đầu dòng kỹ năng đạt được)\n\n"
+            "**TỔNG QUAN & Ý NGHĨA KHÓA HỌC:** (2-3 câu rõ ràng về trọng tâm bài học)\n\n"
+            f"**MỤC TIÊU ĐẦU RA (CEFR {level}):** (3 gạch đầu dòng kỹ năng đạt được)\n\n"
             "**PHƯƠNG PHÁP HỌC TẬP & TRỢ LÝ AI:** (1-2 câu về ứng dụng thực hành & AI hỗ trợ)\n\n"
             "**ĐỐI TƯỢNG PHÙ HỢP:** (1 câu ngắn gọn)\n\n"
             "**LỜI KHUYÊN TỪ GIẢNG VIÊN:** (1 câu truyền cảm hứng)\n\n"
@@ -675,117 +691,111 @@ class GroqLLMProvider(BaseLLMProvider):
         )
 
         user_prompt = (
-            f"Hãy tự động tư duy và soạn thảo bài mô tả chi tiết cho khóa học sau:\n"
+            f"Hãy tư duy và soạn thảo {'/ mở rộng ' if context_clean else ''}bài mô tả chi tiết cho khóa học sau:\n"
             f"- Tiêu đề khóa học: {title}\n"
             f"- Chuyên mục / Danh mục: {category}\n"
             f"- Trình độ chuẩn CEFR: {level}\n"
             f"- Học phí: {'Miễn phí 100%' if is_free or float(price) == 0 else f'{int(price):,} VNĐ'}"
         )
-
-        payload = {
-            'model': self.model,
-            'messages': [
-                {'role': 'system', 'content': system_instruction},
-                {'role': 'user', 'content': user_prompt}
-            ],
-            'temperature': 0.7,
-            'max_tokens': 1024,
-        }
+        if context_clean:
+            user_prompt += f"\n\nNGỮ CẢNH / ĐOẠN GỢI Ý BAN ĐẦU CỦA GIẢNG VIÊN (hãy dựa vào đây để mở rộng):\n\"\"\"\n{context_clean}\n\"\"\""
 
         try:
-            req = urllib.request.Request(
-                self.endpoint,
-                data=json.dumps(payload).encode('utf-8'),
-                headers={
-                    'Content-Type': 'application/json',
-                    'Authorization': f"Bearer {self.api_key}",
-                    'User-Agent': 'Mozilla/5.0'
-                }
+            text_out, _, _ = self._call_groq_with_fallback(
+                messages=[
+                    {'role': 'system', 'content': system_instruction},
+                    {'role': 'user', 'content': user_prompt}
+                ],
+                temperature=0.7,
+                max_tokens=1100,
+                json_mode=False
             )
-            with urllib.request.urlopen(req, timeout=20) as response:
-                result = json.loads(response.read().decode('utf-8'))
-                return result['choices'][0]['message']['content'].strip()
+            if text_out:
+                return text_out.strip()
         except Exception as e:
-            logger.warning(f"Groq Course Description Generation failed: {e}. Falling back.")
+            logger.warning(f"Groq Course Description Generation failed: {e}. Trying Gemini fallback...")
+            if allow_gemini_fallback:
+                gemini_key = os.getenv('GEMINI_API_KEY') or getattr(settings, 'GEMINI_API_KEY', '')
+                if gemini_key:
+                    return GeminiLLMProvider(api_key=gemini_key, model='gemini-3.5-flash-lite').generate_course_description(
+                        title, category, level, is_free, price, context=context_clean
+                    )
 
-        return FallbackMockLLMProvider().generate_course_description(title, category, level, is_free, price)
+        return FallbackMockLLMProvider().generate_course_description(title, category, level, is_free, price, context=context_clean)
 
-    def generate_chapter_description(self, course_title: str, chapter_title: str, level: str = 'B1') -> str:
-        import urllib.request
+    def generate_chapter_description(self, course_title: str, chapter_title: str, level: str = 'B1', context: str = '', allow_gemini_fallback: bool = True) -> str:
+        context_clean = (context or '').strip()
         system_instruction = (
-            "Bạn là giảng viên tiếng Anh. Nhiệm vụ của bạn là viết mô tả mục tiêu của chương học súc tích, vừa đủ (khoảng 30 - 50 từ), có xuống dòng rõ ràng.\n"
+            "Bạn là giảng viên tiếng Anh. Nhiệm vụ của bạn là viết hoặc mở rộng mô tả mục tiêu của chương học súc tích, rõ ràng, có xuống dòng giữa các phần.\n"
+            "Nếu giảng viên có cung cấp ngữ cảnh/ý tưởng ban đầu, hãy bám sát toàn bộ ý của giảng viên và mở rộng chuyên nghiệp hơn.\n"
             "Cấu trúc:\n"
             "🎯 Mục tiêu: Nắm vững bản chất và cấu trúc...\n"
+            "📘 Nội dung cốt lõi: ...\n"
             "💡 Ứng dụng: Tự tin vận dụng vào các bài thi và giao tiếp thực tế."
         )
         user_prompt = f"Khóa học: '{course_title}' (CEFR {level})\nChương học: '{chapter_title}'"
-
-        payload = {
-            'model': self.model,
-            'messages': [
-                {'role': 'system', 'content': system_instruction},
-                {'role': 'user', 'content': user_prompt}
-            ],
-            'temperature': 0.7,
-            'max_tokens': 512,
-        }
+        if context_clean:
+            user_prompt += f"\n\nNgữ cảnh / Ý tưởng ban đầu của giảng viên (hãy mở rộng từ đoạn này):\n\"\"\"\n{context_clean}\n\"\"\""
 
         try:
-            req = urllib.request.Request(
-                self.endpoint,
-                data=json.dumps(payload).encode('utf-8'),
-                headers={
-                    'Content-Type': 'application/json',
-                    'Authorization': f"Bearer {self.api_key}",
-                    'User-Agent': 'Mozilla/5.0'
-                }
+            text_out, _, _ = self._call_groq_with_fallback(
+                messages=[
+                    {'role': 'system', 'content': system_instruction},
+                    {'role': 'user', 'content': user_prompt}
+                ],
+                temperature=0.7,
+                max_tokens=600,
+                json_mode=False
             )
-            with urllib.request.urlopen(req, timeout=15) as response:
-                result = json.loads(response.read().decode('utf-8'))
-                return result['choices'][0]['message']['content'].strip()
+            if text_out:
+                return text_out.strip()
         except Exception as e:
-            logger.warning(f"Groq Chapter Description failed: {e}. Falling back.")
+            logger.warning(f"Groq Chapter Description failed: {e}. Trying Gemini fallback...")
+            if allow_gemini_fallback:
+                gemini_key = os.getenv('GEMINI_API_KEY') or getattr(settings, 'GEMINI_API_KEY', '')
+                if gemini_key:
+                    return GeminiLLMProvider(api_key=gemini_key, model='gemini-3.5-flash-lite').generate_chapter_description(
+                        course_title, chapter_title, level, context=context_clean
+                    )
 
-        return FallbackMockLLMProvider().generate_chapter_description(course_title, chapter_title, level)
+        return FallbackMockLLMProvider().generate_chapter_description(course_title, chapter_title, level, context=context_clean)
 
-    def generate_lesson_content(self, course_title: str, chapter_title: str, lesson_title: str, level: str = 'B1') -> str:
-        import urllib.request
+    def generate_lesson_content(self, course_title: str, chapter_title: str, lesson_title: str, level: str = 'B1', context: str = '', allow_gemini_fallback: bool = True) -> str:
+        context_clean = (context or '').strip()
         system_instruction = (
-            "Bạn là giảng viên tiếng Anh. Hãy tóm tắt nội dung trọng tâm và ghi chú cần nhớ cho bài giảng súc tích, vừa đủ (khoảng 40 - 60 từ), chia thành các gạch đầu dòng rõ ràng.\n"
+            "Bạn là giảng viên tiếng Anh. Hãy viết hoặc mở rộng nội dung trọng tâm và ghi chú cần nhớ cho bài giảng, chia thành các gạch đầu dòng rõ ràng, dễ học.\n"
+            "Nếu giảng viên có viết sẵn một đoạn ngữ cảnh/dàn ý ban đầu, BẮT BUỘC bám sát đoạn đó, giữ lại ý chính và mở rộng chi tiết hơn kèm công thức, ví dụ tiếng Anh minh họa và lưu ý.\n"
             "Bao gồm:\n"
             "- Khái niệm / Quy tắc chính\n"
-            "- Công thức hoặc cấu trúc ví dụ\n"
+            "- Công thức hoặc cấu trúc kèm ví dụ minh họa\n"
             "- Lưu ý quan trọng tránh nhầm lẫn"
         )
         user_prompt = f"Khóa học: '{course_title}', Chương: '{chapter_title}', Bài giảng: '{lesson_title}' (CEFR {level})"
-
-        payload = {
-            'model': self.model,
-            'messages': [
-                {'role': 'system', 'content': system_instruction},
-                {'role': 'user', 'content': user_prompt}
-            ],
-            'temperature': 0.7,
-            'max_tokens': 512,
-        }
+        if context_clean:
+            user_prompt += f"\n\nNgữ cảnh / Đoạn nội dung ban đầu giảng viên cung cấp (hãy dựa vào đây để mở rộng chi tiết):\n\"\"\"\n{context_clean}\n\"\"\""
 
         try:
-            req = urllib.request.Request(
-                self.endpoint,
-                data=json.dumps(payload).encode('utf-8'),
-                headers={
-                    'Content-Type': 'application/json',
-                    'Authorization': f"Bearer {self.api_key}",
-                    'User-Agent': 'Mozilla/5.0'
-                }
+            text_out, _, _ = self._call_groq_with_fallback(
+                messages=[
+                    {'role': 'system', 'content': system_instruction},
+                    {'role': 'user', 'content': user_prompt}
+                ],
+                temperature=0.7,
+                max_tokens=900,
+                json_mode=False
             )
-            with urllib.request.urlopen(req, timeout=15) as response:
-                result = json.loads(response.read().decode('utf-8'))
-                return result['choices'][0]['message']['content'].strip()
+            if text_out:
+                return text_out.strip()
         except Exception as e:
-            logger.warning(f"Groq Lesson Content failed: {e}. Falling back.")
+            logger.warning(f"Groq Lesson Content failed: {e}. Trying Gemini fallback...")
+            if allow_gemini_fallback:
+                gemini_key = os.getenv('GEMINI_API_KEY') or getattr(settings, 'GEMINI_API_KEY', '')
+                if gemini_key:
+                    return GeminiLLMProvider(api_key=gemini_key, model='gemini-3.5-flash-lite').generate_lesson_content(
+                        course_title, chapter_title, lesson_title, level, context=context_clean
+                    )
 
-        return FallbackMockLLMProvider().generate_lesson_content(course_title, chapter_title, lesson_title, level)
+        return FallbackMockLLMProvider().generate_lesson_content(course_title, chapter_title, lesson_title, level, context=context_clean)
 
     def _call_json_completion(
         self,
@@ -1283,14 +1293,20 @@ class FallbackMockLLMProvider(BaseLLMProvider):
             }
         ]
 
-    def generate_course_description(self, title: str, category: str = 'Tiếng Anh', level: str = 'B1', is_free: bool = True, price: float = 0.0) -> str:
+    def generate_course_description(self, title: str, category: str = 'Tiếng Anh', level: str = 'B1', is_free: bool = True, price: float = 0.0, context: str = '') -> str:
         title_clean = title.strip()
+        context_clean = (context or '').strip()
         fee_info = "Khóa học miễn phí 100%" if is_free or float(price) == 0 else f"Học phí ưu đãi: {int(price):,} VNĐ"
-        
+        context_section = (
+            f"\n\n💡 **ĐỊNH HƯỚNG TRỌNG TÂM TỪ GIẢNG VIÊN:**\n{context_clean}"
+            if context_clean else ""
+        )
+
         return (
             f"🎯 **TỔNG QUAN & Ý NGHĨA KHÓA HỌC:**\n"
             f"Khóa học \"{title_clean}\" thuộc chuyên mục \"{category}\", được xây dựng bám sát khung tham chiếu Châu Âu (CEFR {level}). "
-            f"Chương trình giúp người học nhanh chóng làm chủ kiến thức cốt lõi, tháo gỡ rào cản ngữ pháp và từ vựng để vận dụng thực chiến.\n\n"
+            f"Chương trình giúp người học nhanh chóng làm chủ kiến thức cốt lõi, tháo gỡ rào cản ngữ pháp và từ vựng để vận dụng thực chiến."
+            f"{context_section}\n\n"
             f"🚀 **MỤC TIÊU ĐẦU RA (CEFR {level}):**\n"
             f"- Nắm vững các cấu trúc trọng điểm và vốn từ chuyên sâu xoay quanh chủ đề \"{title_clean}\".\n"
             f"- Tự tin ứng dụng vào các bài thi chuẩn hóa và tình huống giao tiếp thực tế.\n"
@@ -1303,15 +1319,21 @@ class FallbackMockLLMProvider(BaseLLMProvider):
             f"Hãy duy trì thói quen học tập và tương tác đều đặn cùng AI mỗi ngày để đạt kết quả đột phá!"
         )
 
-    def generate_chapter_description(self, course_title: str, chapter_title: str, level: str = 'B1') -> str:
+    def generate_chapter_description(self, course_title: str, chapter_title: str, level: str = 'B1', context: str = '') -> str:
+        context_clean = (context or '').strip()
+        extra = f"\n📘 **Nội dung trọng tâm (mở rộng từ gợi ý):** {context_clean}\n" if context_clean else "\n"
         return (
-            f"🎯 **Mục tiêu chương:** Giúp học viên nắm vững bản chất, quy tắc và cách ứng dụng của '{chapter_title}' theo chuẩn CEFR {level}.\n\n"
+            f"🎯 **Mục tiêu chương:** Giúp học viên nắm vững bản chất, quy tắc và cách ứng dụng của '{chapter_title}' theo chuẩn CEFR {level}."
+            f"{extra}\n"
             f"💡 **Ứng dụng thực tế:** Xây dựng nền tảng vững chắc để tự tin giải quyết các dạng bài tập và tình huống giao tiếp liên quan."
         )
 
-    def generate_lesson_content(self, course_title: str, chapter_title: str, lesson_title: str, level: str = 'B1') -> str:
+    def generate_lesson_content(self, course_title: str, chapter_title: str, lesson_title: str, level: str = 'B1', context: str = '') -> str:
+        context_clean = (context or '').strip()
+        extra = f"- **Ý chính giảng viên nhấn mạnh:** {context_clean}\n" if context_clean else ""
         return (
             f"📌 **Trọng tâm bài giảng '{lesson_title}':**\n"
+            f"{extra}"
             f"- **Quy tắc cốt lõi:** Nắm vững cấu trúc và ngữ cảnh sử dụng chuẩn xác.\n"
             f"- **Ví dụ điển hình:** Phân tích các mẫu câu và bài tập thường gặp ở cấp độ {level}.\n"
             f"- **Lưu ý ghi nhớ:** Tránh nhầm lẫn các trường hợp ngoại lệ trong quá trình làm bài và giao tiếp."

@@ -38,6 +38,9 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
   const [editTitle, setEditTitle] = useState('');
   const [editSlug, setEditSlug] = useState('');
   const [editDescription, setEditDescription] = useState('');
+  const [courseAiContext, setCourseAiContext] = useState('');
+  const [chapterAiContext, setChapterAiContext] = useState('');
+  const [lessonAiContext, setLessonAiContext] = useState('');
   const [editLevel, setEditLevel] = useState('B1');
   const [editStatus, setEditStatus] = useState('PUBLISHED');
   const [editCategoryId, setEditCategoryId] = useState('');
@@ -48,7 +51,7 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
   const [hasDiscount, setHasDiscount] = useState(false);
   const [discountPercent, setDiscountPercent] = useState(30);
 
-  // Tự động sinh mô tả khóa học chi tiết bằng AI
+  // Tự động sinh hoặc mở rộng mô tả khóa học chi tiết bằng AI (hỗ trợ ngữ cảnh giảng viên)
   const handleGenerateAIDescription = async () => {
     if (!editTitle.trim()) {
       setToastMsg('Vui lòng nhập tiêu đề khóa học trước!');
@@ -58,6 +61,7 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
     setIsGeneratingDesc(true);
     const selectedCat = categories.find((c) => String(c.id) === String(editCategoryId));
     const categoryName = selectedCat ? selectedCat.name : 'Tiếng Anh Tổng Quát';
+    const effectiveContext = (courseAiContext || '').trim() || (editDescription || '').trim();
 
     try {
       const res = await aiAPI.generateCourseDescription({
@@ -67,12 +71,17 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
         level: editLevel,
         is_free: Number(editPrice) === 0,
         price: Number(editPrice || 0),
+        context: effectiveContext,
       });
 
       const aiText = res.data?.data?.description || res.data?.description;
       if (aiText && aiText.length > 50) {
         setEditDescription(aiText.trim());
-        setToastMsg('AI đã tự động tư duy và viết xong bản mô tả chi tiết cho khóa học!');
+        setToastMsg(
+          effectiveContext
+            ? 'AI đã mở rộng mô tả khóa học bám sát ngữ cảnh của bạn!'
+            : 'AI đã tự động tư duy và viết xong bản mô tả chi tiết cho khóa học!'
+        );
       } else {
         throw new Error('Empty response from AI backend');
       }
@@ -84,24 +93,30 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
     }
   };
 
-  // AI viết mục tiêu chương học
+  // AI viết / mở rộng mục tiêu chương học (hỗ trợ ngữ cảnh giảng viên)
   const handleGenerateChapterAIDesc = async () => {
     if (!chapterTitle.trim()) {
       setToastMsg('Vui lòng nhập "Tên chương học" trước!');
       return;
     }
     setIsGeneratingChapterDesc(true);
+    const effectiveContext = (chapterAiContext || '').trim() || (chapterDesc || '').trim();
     try {
       const res = await aiAPI.generateCourseDescription({
         title: editTitle || courseDetail?.title || 'Khóa học tiếng Anh',
         target_type: 'CHAPTER',
         chapter_title: chapterTitle.trim(),
         level: editLevel || courseDetail?.level || 'B1',
+        context: effectiveContext,
       });
       const aiText = res.data?.data?.description || res.data?.description;
       if (aiText) {
         setChapterDesc(aiText.trim());
-        setToastMsg('AI đã viết xong mục tiêu chương học!');
+        setToastMsg(
+          effectiveContext
+            ? 'AI đã mở rộng mục tiêu chương học theo ngữ cảnh của bạn!'
+            : 'AI đã viết xong mục tiêu chương học!'
+        );
       }
     } catch (e) {
       console.warn('AI Chapter Desc error:', e);
@@ -111,13 +126,14 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
     }
   };
 
-  // AI tóm tắt trọng tâm bài học
+  // AI tóm tắt / mở rộng trọng tâm bài học (hỗ trợ ngữ cảnh giảng viên)
   const handleGenerateLessonAIContent = async (chTitle) => {
     if (!lessonTitle.trim()) {
       setToastMsg('Vui lòng nhập "Tên bài học" trước!');
       return;
     }
     setIsGeneratingLessonContent(true);
+    const effectiveContext = (lessonAiContext || '').trim() || (lessonContent || '').trim();
     try {
       const res = await aiAPI.generateCourseDescription({
         title: editTitle || courseDetail?.title || 'Khóa học tiếng Anh',
@@ -125,11 +141,16 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
         chapter_title: chTitle || 'Chương học',
         lesson_title: lessonTitle.trim(),
         level: editLevel || courseDetail?.level || 'B1',
+        context: effectiveContext,
       });
       const aiText = res.data?.data?.description || res.data?.description;
       if (aiText) {
         setLessonContent(aiText.trim());
-        setToastMsg('AI đã tóm tắt xong kiến thức trọng tâm cho bài giảng!');
+        setToastMsg(
+          effectiveContext
+            ? 'AI đã mở rộng nội dung trọng tâm bài giảng theo ngữ cảnh của bạn!'
+            : 'AI đã tóm tắt xong kiến thức trọng tâm cho bài giảng!'
+        );
       }
     } catch (e) {
       console.warn('AI Lesson Content error:', e);
@@ -984,7 +1005,7 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
               </div>
 
               <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px', gap: '8px', flexWrap: 'wrap' }}>
                   <label style={{ fontSize: '0.78rem', fontWeight: '700' }}>Mô tả khóa học:</label>
                   <button
                     type="button"
@@ -999,15 +1020,42 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
                       color: '#7c3aed',
                       backgroundColor: '#f5f3ff',
                       border: '1px solid #ddd6fe',
-                      padding: '2px 8px',
-                      borderRadius: '4px',
+                      padding: '3px 10px',
+                      borderRadius: '5px',
                       cursor: isGeneratingDesc ? 'not-allowed' : 'pointer',
                     }}
-                    title="AI tự động phân tích Tiêu đề, Trình độ CEFR để soạn bản mô tả chi tiết"
+                    title="AI tự động phân tích Tiêu đề, Trình độ CEFR và Ngữ cảnh bạn nhập để viết hoặc mở rộng mô tả"
                   >
                     <i className={`fa-solid ${isGeneratingDesc ? 'fa-circle-notch fa-spin' : 'fa-wand-magic-sparkles'}`}></i>
-                    <span>{isGeneratingDesc ? 'AI đang viết...' : 'AI Viết mô tả chi tiết'}</span>
+                    <span>
+                      {isGeneratingDesc
+                        ? 'AI đang mở rộng...'
+                        : (courseAiContext.trim() || editDescription.trim())
+                        ? 'AI Mở rộng từ ngữ cảnh'
+                        : 'AI Gợi ý mô tả chi tiết'}
+                    </span>
                   </button>
+                </div>
+                <div
+                  style={{
+                    marginBottom: '6px',
+                    padding: '8px 10px',
+                    borderRadius: '6px',
+                    backgroundColor: '#faf5ff',
+                    border: '1px dashed #c4b5fd',
+                  }}
+                >
+                  <label style={{ fontSize: '0.72rem', fontWeight: '700', color: '#6d28d9', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '4px' }}>
+                    <i className="fa-solid fa-lightbulb"></i>
+                    <span>Ngữ cảnh / Ý tưởng bổ sung để AI mở rộng (tùy chọn):</span>
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={courseAiContext}
+                    onChange={(e) => setCourseAiContext(e.target.value)}
+                    placeholder="Viết vài ý chính về trọng tâm khóa học, phương pháp giảng dạy hoặc đối tượng học viên để AI dựa vào mở rộng..."
+                    style={{ width: '100%', padding: '6px 8px', borderRadius: '4px', border: '1px solid #ddd6fe', backgroundColor: '#ffffff', fontSize: '0.8rem', lineHeight: '1.4' }}
+                  />
                 </div>
                 <textarea
                   rows={4}
@@ -1117,6 +1165,7 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
                   setEditingChapterId(null);
                   setChapterTitle(`Chương ${nextChOrder}: `);
                   setChapterDesc('');
+                  setChapterAiContext('');
                   setChapterOrderIndex(nextChOrder);
                 }}
                 style={{ fontSize: '0.82rem', padding: '6px 14px' }}
@@ -1163,7 +1212,7 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
                   />
                 </div>
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '3px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px', gap: '8px', flexWrap: 'wrap' }}>
                     <label style={{ fontSize: '0.75rem', fontWeight: '700', color: '#15803d' }}>Mô tả mục tiêu của chương học:</label>
                     <button
                       type="button"
@@ -1178,19 +1227,46 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
                         color: '#15803d',
                         backgroundColor: '#dcfce7',
                         border: '1px solid #86efac',
-                        padding: '2px 8px',
-                        borderRadius: '4px',
+                        padding: '3px 9px',
+                        borderRadius: '5px',
                         cursor: isGeneratingChapterDesc ? 'not-allowed' : 'pointer',
                       }}
-                      title="AI tự động phân tích tên chương để viết mô tả mục tiêu súc tích, vừa đủ"
+                      title="AI tự động gợi ý hoặc mở rộng mục tiêu chương từ đoạn ngữ cảnh bạn nhập"
                     >
                       <i className={`fa-solid ${isGeneratingChapterDesc ? 'fa-circle-notch fa-spin' : 'fa-wand-magic-sparkles'}`}></i>
-                      <span>{isGeneratingChapterDesc ? 'AI đang viết...' : 'AI viết mục tiêu chương'}</span>
+                      <span>
+                        {isGeneratingChapterDesc
+                          ? 'AI đang mở rộng...'
+                          : (chapterAiContext.trim() || chapterDesc.trim())
+                          ? 'AI Mở rộng từ ngữ cảnh'
+                          : 'AI gợi ý mục tiêu chương'}
+                      </span>
                     </button>
                   </div>
+                  <div
+                    style={{
+                      marginBottom: '6px',
+                      padding: '7px 9px',
+                      borderRadius: '6px',
+                      backgroundColor: '#ffffff',
+                      border: '1px dashed #86efac',
+                    }}
+                  >
+                    <label style={{ fontSize: '0.71rem', fontWeight: '700', color: '#166534', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '3px' }}>
+                      <i className="fa-solid fa-lightbulb"></i>
+                      <span>Ngữ cảnh / Ý tưởng chương học để AI mở rộng (tùy chọn):</span>
+                    </label>
+                    <textarea
+                      rows={2}
+                      placeholder="VD: Chương này giúp học viên phân biệt thì hiện tại đơn và tiếp diễn qua tình huống mô tả công việc hằng ngày..."
+                      value={chapterAiContext}
+                      onChange={(e) => setChapterAiContext(e.target.value)}
+                      style={{ width: '100%', padding: '6px 8px', borderRadius: '4px', border: '1px solid #bbf7d0', fontSize: '0.8rem' }}
+                    />
+                  </div>
                   <textarea
-                    rows={2}
-                    placeholder="Nhập mô tả mục tiêu của chương hoặc bấm 'AI viết mục tiêu chương'..."
+                    rows={3}
+                    placeholder="Nhập mô tả mục tiêu của chương hoặc bấm nút AI ở trên để mở rộng..."
                     value={chapterDesc}
                     onChange={(e) => setChapterDesc(e.target.value)}
                     style={{ width: '100%', padding: '8px 12px', borderRadius: '4px', border: '1px solid var(--border-color)', fontSize: '0.85rem' }}
@@ -1261,6 +1337,7 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
                             setLessonVideoUrl('');
                             setLessonDuration(15);
                             setLessonContent('');
+                            setLessonAiContext('');
                             setLessonIsPreview(false);
                           }}
                           style={{ fontSize: '0.75rem', padding: '4px 10px', backgroundColor: '#e0f2fe', color: '#0284c7' }}
@@ -1275,6 +1352,7 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
                             setEditingChapterId(ch.id);
                             setChapterTitle(ch.title);
                             setChapterDesc(ch.description || '');
+                            setChapterAiContext('');
                             setChapterOrderIndex(ch.order_index || 1);
                             setShowAddChapter(true);
                           }}
@@ -1430,7 +1508,7 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
                         </div>
 
                         <div>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '3px' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px', gap: '8px', flexWrap: 'wrap' }}>
                             <label style={{ fontSize: '0.75rem', fontWeight: '700', color: '#0284c7' }}>Nội dung trọng tâm bài học:</label>
                             <button
                               type="button"
@@ -1445,21 +1523,48 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
                                 color: '#0284c7',
                                 backgroundColor: '#e0f2fe',
                                 border: '1px solid #bae6fd',
-                                padding: '2px 8px',
-                                borderRadius: '4px',
+                                padding: '3px 9px',
+                                borderRadius: '5px',
                                 cursor: isGeneratingLessonContent ? 'not-allowed' : 'pointer',
                               }}
-                              title="AI tự động tóm tắt kiến thức trọng tâm súc tích cho bài giảng"
+                              title="AI tự động gợi ý hoặc mở rộng nội dung bài học từ đoạn ngữ cảnh / dàn ý bạn nhập"
                             >
                               <i className={`fa-solid ${isGeneratingLessonContent ? 'fa-circle-notch fa-spin' : 'fa-wand-magic-sparkles'}`}></i>
-                              <span>{isGeneratingLessonContent ? 'AI đang tóm tắt...' : 'AI tóm tắt trọng tâm'}</span>
+                              <span>
+                                {isGeneratingLessonContent
+                                  ? 'AI đang mở rộng...'
+                                  : (lessonAiContext.trim() || lessonContent.trim())
+                                  ? 'AI Mở rộng từ ngữ cảnh'
+                                  : 'AI gợi ý trọng tâm bài học'}
+                              </span>
                             </button>
                           </div>
+                          <div
+                            style={{
+                              marginBottom: '6px',
+                              padding: '7px 9px',
+                              borderRadius: '6px',
+                              backgroundColor: '#ffffff',
+                              border: '1px dashed #7dd3fc',
+                            }}
+                          >
+                            <label style={{ fontSize: '0.71rem', fontWeight: '700', color: '#0369a1', display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '3px' }}>
+                              <i className="fa-solid fa-lightbulb"></i>
+                              <span>Ngữ cảnh / Đoạn nháp bài học để AI mở rộng (tùy chọn):</span>
+                            </label>
+                            <textarea
+                              rows={2}
+                              value={lessonAiContext}
+                              onChange={(e) => setLessonAiContext(e.target.value)}
+                              placeholder="VD: Bài này giảng về công thức S + am/is/are + V-ing, nhấn mạnh cách thêm -ing cho động từ kết thúc bằng e, ie và ví dụ thực tế..."
+                              style={{ width: '100%', padding: '6px 8px', borderRadius: '4px', border: '1px solid #bae6fd', fontSize: '0.8rem' }}
+                            />
+                          </div>
                           <textarea
-                            rows={3}
+                            rows={4}
                             value={lessonContent}
                             onChange={(e) => setLessonContent(e.target.value)}
-                            placeholder="Tóm tắt kiến thức, từ vựng hoặc cấu trúc câu cần ghi nhớ hoặc bấm 'AI tóm tắt trọng tâm'..."
+                            placeholder="Tóm tắt kiến thức, từ vựng hoặc cấu trúc câu cần ghi nhớ (hoặc bấm nút AI ở trên để mở rộng)..."
                             style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid var(--border-color)', fontSize: '0.85rem' }}
                           />
                         </div>

@@ -352,21 +352,49 @@ class AIQuizService:
         Sinh danh sách câu hỏi trắc nghiệm theo chủ đề để Giáo viên xem trước và chỉnh sửa trên Form.
         """
         count = min(max(count, 1), 50)
-        prompt = build_quiz_generation_prompt(
-            context_type='TOPIC_BASED',
-            target_level=level,
-            num_questions=count,
-            topic=topic,
-            skill=skill
-        )
-
         provider = get_llm_provider()
-        questions = provider.generate_quiz_questions(prompt)
 
-        if not questions:
+        # Tự động chia batch tối đa 10 câu/lần khi sinh 20-50 câu để tránh tràn token JSON
+        batch_size = 10
+        all_questions: List[Dict[str, Any]] = []
+        seen_contents = set()
+        total_batches = (count + batch_size - 1) // batch_size
+
+        for batch_idx in range(total_batches):
+            remaining = count - len(all_questions)
+            if remaining <= 0:
+                break
+            current_batch_count = min(batch_size, remaining)
+            batch_topic = topic
+            if total_batches > 1:
+                batch_topic = (
+                    f"{topic}\n"
+                    f"(Phần {batch_idx + 1}/{total_batches}: Hãy tạo đúng {current_batch_count} câu hỏi HOÀN TOÀN MỚI, "
+                    f"đa dạng ngữ cảnh và KHÔNG trùng lặp với các câu trước đó.)"
+                )
+
+            prompt = build_quiz_generation_prompt(
+                context_type='TOPIC_BASED',
+                target_level=level,
+                num_questions=current_batch_count,
+                topic=batch_topic,
+                skill=skill
+            )
+            batch_questions = provider.generate_quiz_questions(prompt) or []
+            for q in batch_questions:
+                norm_text = str(q.get('content', '')).strip().lower()
+                if norm_text and norm_text not in seen_contents:
+                    seen_contents.add(norm_text)
+                    all_questions.append(q)
+                elif norm_text and len(all_questions) < count and total_batches == 1:
+                    all_questions.append(q)
+                if len(all_questions) >= count:
+                    break
+
+        if not all_questions:
             return False, "Không thể sinh câu hỏi vào lúc này. Vui lòng thử lại.", []
 
-        return True, f"Sinh thành công {len(questions)} câu hỏi trắc nghiệm từ AI!", questions
+        return True, f"Sinh thành công {len(all_questions)} câu hỏi trắc nghiệm từ AI!", all_questions[:count]
 
 
 class QuestionAnalysisAIService:

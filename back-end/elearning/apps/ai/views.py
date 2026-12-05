@@ -189,7 +189,7 @@ class AnalyzeSpeechIntonationAPIView(APIView):
     """
     API Endpoint Gemini AI đánh giá và hướng dẫn âm điệu khi học viên luyện nói.
     """
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated]
 
     def post(self, request):
         target_sentence = request.data.get('target_sentence', '').strip()
@@ -325,6 +325,7 @@ class GenerateCourseDescriptionAPIView(APIView):
         level = serializer.validated_data.get('level', 'B1')
         price = serializer.validated_data.get('price', 0)
         is_free = serializer.validated_data.get('is_free', True)
+        context = (serializer.validated_data.get('context') or '').strip()
 
         try:
             llm = get_llm_provider()
@@ -332,26 +333,38 @@ class GenerateCourseDescriptionAPIView(APIView):
                 description = llm.generate_chapter_description(
                     course_title=title,
                     chapter_title=chapter_title or title,
-                    level=level
+                    level=level,
+                    context=context
                 )
-                msg = "AI đã tạo thành công mô tả mục tiêu chương học!"
+                msg = (
+                    "AI đã mở rộng thành công mục tiêu chương học theo ngữ cảnh của bạn!"
+                    if context else "AI đã tạo thành công mô tả mục tiêu chương học!"
+                )
             elif target_type == 'LESSON':
                 description = llm.generate_lesson_content(
                     course_title=title,
                     chapter_title=chapter_title or "Chương tổng quát",
                     lesson_title=lesson_title or title,
-                    level=level
+                    level=level,
+                    context=context
                 )
-                msg = "AI đã tạo thành công tóm tắt trọng tâm bài giảng!"
+                msg = (
+                    "AI đã mở rộng thành công nội dung trọng tâm bài giảng theo ngữ cảnh của bạn!"
+                    if context else "AI đã tạo thành công tóm tắt trọng tâm bài giảng!"
+                )
             else:
                 description = llm.generate_course_description(
                     title=title,
                     category=category,
                     level=level,
                     is_free=is_free,
-                    price=float(price)
+                    price=float(price),
+                    context=context
                 )
-                msg = "AI đã tạo thành công mô tả chi tiết cho khóa học!"
+                msg = (
+                    "AI đã mở rộng thành công mô tả chi tiết cho khóa học theo ngữ cảnh của bạn!"
+                    if context else "AI đã tạo thành công mô tả chi tiết cho khóa học!"
+                )
 
             return success_response(
                 data={'description': description},

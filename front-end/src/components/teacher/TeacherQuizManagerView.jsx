@@ -22,8 +22,9 @@ export default function TeacherQuizManagerView({ user, onOpenQuizImport }) {
     }
   }, [toastMsg]);
 
-  // AI Quiz Modal
+  // AI & Manual Quiz Modal
   const [showAIQuizModal, setShowAIQuizModal] = useState(false);
+  const [quizModalInitialTab, setQuizModalInitialTab] = useState('MANUAL');
 
   // Confirm Modal
   const [confirmModal, setConfirmModal] = useState({
@@ -473,6 +474,19 @@ export default function TeacherQuizManagerView({ user, onOpenQuizImport }) {
           >
             <i className="fa-solid fa-plus"></i>
             <span>Tạo Đề Thi Mới</span>
+          </button>
+
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => {
+              setQuizModalInitialTab('AI');
+              setShowAIQuizModal(true);
+            }}
+            style={{ background: 'linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%)', border: 'none' }}
+          >
+            <i className="fa-solid fa-wand-magic-sparkles"></i>
+            <span>Soạn / AI Sinh Đề Thi</span>
           </button>
 
           <button
@@ -1274,6 +1288,7 @@ export default function TeacherQuizManagerView({ user, onOpenQuizImport }) {
           setToastMsg(msg || 'Đã tạo và lưu đề thi vào CSDL thành công!');
         }}
         courses={courses}
+        initialTab={quizModalInitialTab}
       />
 
       {/* Confirm Modal */}
