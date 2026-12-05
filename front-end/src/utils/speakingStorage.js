@@ -205,6 +205,8 @@ export function addSpeakingSentence(sentenceObj) {
     topic: sentenceObj.topic || 'DAILY',
     level: sentenceObj.level || 'A1',
     sentence: (sentenceObj.sentence || '').trim(),
+    ipa: (sentenceObj.ipa || '').trim(),
+    ipaWords: sentenceObj.ipaWords && typeof sentenceObj.ipaWords === 'object' ? sentenceObj.ipaWords : {},
     translation: (sentenceObj.translation || '').trim(),
     tips: (sentenceObj.tips || '').trim(),
   };

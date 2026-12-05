@@ -316,6 +316,33 @@ class GenerateCourseDescriptionRequestSerializer(serializers.Serializer):
     )
 
 
+class GenerateIPARequestSerializer(serializers.Serializer):
+    """
+    Serializer tiếp nhận yêu cầu tự động phiên âm IPA chuẩn bằng AI cho từ vựng Flashcard hoặc câu luyện nói.
+    """
+    text = serializers.CharField(
+        required=True,
+        max_length=1000,
+        error_messages={'required': "Vui lòng nhập từ hoặc câu tiếng Anh cần phiên âm IPA."}
+    )
+    mode = serializers.ChoiceField(
+        choices=['WORD', 'SENTENCE'],
+        required=False,
+        default='SENTENCE'
+    )
+    accent = serializers.ChoiceField(
+        choices=['US', 'UK'],
+        required=False,
+        default='US'
+    )
+    context = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default='',
+        max_length=500
+    )
+
+
 class AIRoadmapRequestSerializer(serializers.Serializer):
     """
     Serializer tiếp nhận yêu cầu khởi tạo Lộ trình học tập cá nhân hóa AI.

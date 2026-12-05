@@ -9,7 +9,8 @@ from .views import (
     GenerateCourseDescriptionAPIView,
     QuestionAnalysisAPIView,
     AIRoadmapGenerateAPIView,
-    AnalyzeSpeechIntonationAPIView
+    AnalyzeSpeechIntonationAPIView,
+    GenerateIPAAPIView
 )
 
 app_name = 'ai'
@@ -40,5 +41,8 @@ urlpatterns = [
 
     # 7. Gemini AI Phân tích & Hướng dẫn âm điệu phát âm (Speech Intonation Analysis)
     path('speaking/analyze-intonation/', AnalyzeSpeechIntonationAPIView.as_view(), name='analyze_speech_intonation'),
+
+    # 8. AI Tự động phiên âm IPA chuẩn cho Luyện nói & Flashcard
+    path('ipa/generate/', GenerateIPAAPIView.as_view(), name='generate_ipa'),
 ]
 

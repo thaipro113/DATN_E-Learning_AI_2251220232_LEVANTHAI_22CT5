@@ -121,6 +121,13 @@ class BaseLLMProvider(ABC):
         """
         pass
 
+    @abstractmethod
+    def generate_ipa(self, text: str, mode: str = 'SENTENCE', accent: str = 'US', context: str = '') -> Dict[str, Any]:
+        """
+        Tự động phiên âm IPA chuẩn quốc tế (Oxford/Cambridge) cho từ vựng (Flashcard) hoặc câu luyện nói (Speaking).
+        """
+        pass
+
 
 class GeminiLLMProvider(BaseLLMProvider):
     """
@@ -477,6 +484,90 @@ class GeminiLLMProvider(BaseLLMProvider):
         if groq_key:
             return GroqLLMProvider(api_key=groq_key).generate_personalized_roadmap(roadmap_request, candidate_courses)
         return FallbackMockLLMProvider().generate_personalized_roadmap(roadmap_request, candidate_courses)
+
+    @staticmethod
+    def _build_ipa_prompt(text: str, mode: str = 'SENTENCE', accent: str = 'US', context: str = '') -> str:
+        accent_label = 'General American English (US)' if str(accent).upper() != 'UK' else 'Received Pronunciation British English (UK)'
+        mode_note = (
+            "Đây là một TỪ / CỤM TỪ vựng cho thẻ Flashcard."
+            if str(mode).upper() == 'WORD'
+            else "Đây là một CÂU luyện nói tiếng Anh. Hãy chú ý cách đọc đúng theo ngữ cảnh câu (ví dụ: 'read' quá khứ là /red/, hiện tại là /riːd/; 'live' động từ /lɪv/, tính từ /laɪv/)."
+        )
+        ctx_line = f"\nNgữ cảnh bổ sung / nghĩa: {context.strip()}" if context and context.strip() else ""
+        return (
+            f"Bạn là chuyên gia ngữ âm học Tiếng Anh (chuẩn Oxford/Cambridge, giọng {accent_label}).\n"
+            f"{mode_note}\n"
+            f"Văn bản cần phiên âm IPA: \"{text.strip()}\"{ctx_line}\n\n"
+            "BẮT BUỘC chỉ trả về JSON hợp lệ theo đúng cấu trúc sau (không thêm markdown hay văn bản nào khác):\n"
+            "{\n"
+            '  "ipa": "/phiên âm IPA đầy đủ có dấu gạch chéo ở 2 đầu/",\n'
+            '  "word_ipa_map": {\n'
+            '    "lowercase_word_1": "ipa_khong_dau_gach_cheo",\n'
+            '    "lowercase_word_2": "ipa_khong_dau_gach_cheo"\n'
+            "  },\n"
+            f'  "accent": "{accent.upper()}"\n'
+            "}\n"
+            "Yêu cầu:\n"
+            "- Sử dụng ký hiệu IPA chuẩn Unicode (ví dụ: ˈ, ˌ, ɪ, iː, æ, ɑː, ɔː, ʊ, uː, ʌ, ɜː, ə, θ, ð, ʃ, ʒ, tʃ, dʒ, ŋ).\n"
+            "- Key trong word_ipa_map viết thường, bỏ dấu câu ở hai đầu (ví dụ: 'station?' -> 'station').\n"
+            "- Đảm bảo mọi từ tiếng Anh trong văn bản đều có trong word_ipa_map."
+        )
+
+    @staticmethod
+    def _normalize_ipa_payload(data: Dict[str, Any], text: str, accent: str = 'US') -> Dict[str, Any]:
+        raw_ipa = str(data.get('ipa') or '').strip()
+        if raw_ipa and not raw_ipa.startswith('/'):
+            raw_ipa = f"/{raw_ipa}"
+        if raw_ipa and not raw_ipa.endswith('/'):
+            raw_ipa = f"{raw_ipa}/"
+
+        raw_map = data.get('word_ipa_map') or {}
+        clean_map: Dict[str, str] = {}
+        if isinstance(raw_map, dict):
+            for k, v in raw_map.items():
+                key = re.sub(r'^[^a-zA-Z0-9]+|[^a-zA-Z0-9]+$', '', str(k).lower().strip())
+                val = str(v or '').strip().strip('/').strip()
+                if key and val:
+                    clean_map[key] = val
+
+        if not raw_ipa and clean_map:
+            words = re.findall(r"[A-Za-z0-9']+", text)
+            tokens = [clean_map.get(w.lower(), w.lower()) for w in words]
+            if tokens:
+                raw_ipa = f"/{' '.join(tokens)}/"
+
+        return {
+            'ipa': raw_ipa,
+            'word_ipa_map': clean_map,
+            'accent': str(data.get('accent') or accent or 'US').upper(),
+        }
+
+    def generate_ipa(self, text: str, mode: str = 'SENTENCE', accent: str = 'US', context: str = '') -> Dict[str, Any]:
+        if not text or not text.strip():
+            return {'ipa': '', 'word_ipa_map': {}, 'accent': accent}
+
+        prompt = self._build_ipa_prompt(text, mode, accent, context)
+        if self.api_key:
+            try:
+                raw_text, _, _ = self._call_gemini_rest(
+                    prompt_text=prompt,
+                    temperature=0.1,
+                    max_output_tokens=800,
+                    json_mode=True
+                )
+                data = json.loads(self._clean_json_text(raw_text))
+                result = self._normalize_ipa_payload(data, text, accent)
+                if result.get('ipa'):
+                    return result
+            except Exception as e:
+                logger.warning(f"Gemini IPA Generation failed: {e}. Trying Groq fallback...")
+                groq_key = os.getenv('GROQ_API_KEY') or getattr(settings, 'GROQ_API_KEY', '')
+                if groq_key and groq_key.startswith('gsk_'):
+                    return GroqLLMProvider(api_key=groq_key).generate_ipa(
+                        text, mode, accent, context, allow_gemini_fallback=False
+                    )
+
+        return FallbackMockLLMProvider().generate_ipa(text, mode, accent, context)
 
 
 class GroqLLMProvider(BaseLLMProvider):
@@ -1062,6 +1153,36 @@ class GroqLLMProvider(BaseLLMProvider):
 
         return FallbackMockLLMProvider().generate_personalized_roadmap(roadmap_request, candidate_courses)
 
+    def generate_ipa(self, text: str, mode: str = 'SENTENCE', accent: str = 'US', context: str = '', allow_gemini_fallback: bool = True) -> Dict[str, Any]:
+        if not text or not text.strip():
+            return {'ipa': '', 'word_ipa_map': {}, 'accent': accent}
+
+        prompt = GeminiLLMProvider._build_ipa_prompt(text, mode, accent, context)
+        try:
+            raw_text, _, _ = self._call_groq_with_fallback(
+                messages=[
+                    {'role': 'system', 'content': 'Bạn là chuyên gia phiên âm IPA tiếng Anh chuẩn Oxford/Cambridge. Luôn trả về đúng JSON hợp lệ.'},
+                    {'role': 'user', 'content': prompt}
+                ],
+                temperature=0.1,
+                max_tokens=800,
+                json_mode=True
+            )
+            data = json.loads(GeminiLLMProvider._clean_json_text(raw_text))
+            result = GeminiLLMProvider._normalize_ipa_payload(data, text, accent)
+            if result.get('ipa'):
+                return result
+        except Exception as e:
+            logger.warning(f"Groq IPA Generation failed: {e}. Trying Gemini fallback...")
+            if allow_gemini_fallback:
+                gemini_key = os.getenv('GEMINI_API_KEY') or getattr(settings, 'GEMINI_API_KEY', '')
+                if gemini_key:
+                    return GeminiLLMProvider(api_key=gemini_key, model='gemini-3.5-flash-lite').generate_ipa(
+                        text, mode, accent, context
+                    )
+
+        return FallbackMockLLMProvider().generate_ipa(text, mode, accent, context)
+
 
 class FallbackMockLLMProvider(BaseLLMProvider):
     """
@@ -1622,6 +1743,15 @@ class FallbackMockLLMProvider(BaseLLMProvider):
             "target_band": target_score,
             "total_duration": f"{num_stages * 4} tuần (45 phút/ngày)",
             "steps": steps
+        }
+
+    def generate_ipa(self, text: str, mode: str = 'SENTENCE', accent: str = 'US', context: str = '') -> Dict[str, Any]:
+        words = re.findall(r"[A-Za-z0-9']+", text or '')
+        word_map = {w.lower(): w.lower() for w in words}
+        return {
+            'ipa': f"/{' '.join(w.lower() for w in words)}/" if words else '',
+            'word_ipa_map': word_map,
+            'accent': str(accent or 'US').upper(),
         }
 
 

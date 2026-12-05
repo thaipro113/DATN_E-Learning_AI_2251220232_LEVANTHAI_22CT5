@@ -317,12 +317,35 @@ export default function AISpeakingPracticeView({
   const micStreamRef = useRef(null);
   const animFrameRef = useRef(null);
 
-  // Thống kê phiên học
-  const [sessionCompletedCount, setSessionCompletedCount] = useState(0);
-  const [scoresHistory, setScoresHistory] = useState([]);
+  // Khóa lưu tiến độ luyện nói theo từng người dùng trong localStorage
+  const speakingProgressStorageKey = `tl_speaking_progress_v2_${user?.id || user?.email || 'guest'}`;
+
+  // Thống kê phiên học & tiến độ từng câu (lưu bền vững qua localStorage, không mất khi chuyển trang/F5)
+  // Cấu trúc: { [sentenceId]: { bestScore, lastScore, attemptsCount, updatedAt } }
+  const [practicedProgress, setPracticedProgress] = useState(() => {
+    try {
+      const saved = localStorage.getItem(speakingProgressStorageKey);
+      const parsed = saved ? JSON.parse(saved) : {};
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  });
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(speakingProgressStorageKey);
+      const parsed = saved ? JSON.parse(saved) : {};
+      setPracticedProgress(parsed && typeof parsed === 'object' ? parsed : {});
+    } catch {
+      setPracticedProgress({});
+    }
+  }, [speakingProgressStorageKey]);
 
   const recognitionRef = useRef(null);
   const latestTranscriptRef = useRef('');
+  const currentSentenceRef = useRef(null);
+  const hasEvaluatedUtteranceRef = useRef(false);
 
   // Tắt bộ đo sóng âm thanh
   const stopAudioAnalyser = () => {
@@ -473,19 +496,44 @@ export default function AISpeakingPracticeView({
   });
 
   const currentSentence = filteredSentences[currentIndex] || filteredSentences[0] || sentences[0];
+  currentSentenceRef.current = currentSentence;
 
-  // Đánh giá phát âm
+  // Đánh giá phát âm (đảm bảo chỉ chấm đúng 1 lần cho mỗi lượt nói & lưu tiến độ bền vững)
   const handleEvaluate = (spoken) => {
     stopAudioAnalyser();
     const cleanSpoken = (spoken || '').trim();
-    if (!cleanSpoken || !currentSentence) return;
-    const result = evaluateSpeech(currentSentence.sentence, cleanSpoken);
+    const targetObj = currentSentenceRef.current;
+    if (!cleanSpoken || !targetObj || hasEvaluatedUtteranceRef.current) return;
+
+    hasEvaluatedUtteranceRef.current = true;
+    const result = evaluateSpeech(targetObj.sentence, cleanSpoken);
     setEvaluationResult(result);
+
     // Cập nhật mảng âm điệu từ thời gian thực chốt lại kết quả
-    const finalWords = computeLiveIntonation(currentSentence.sentence, cleanSpoken, true);
+    const finalWords = computeLiveIntonation(targetObj.sentence, cleanSpoken, true);
     setLiveIntonationWords(finalWords);
-    setSessionCompletedCount((prev) => prev + 1);
-    setScoresHistory((prev) => [...prev, result.score]);
+
+    // Cập nhật & lưu thống kê "Câu đã luyện" + "Điểm TB" ngay lập tức
+    const sentenceKey = String(targetObj.id || targetObj.sentence);
+    setPracticedProgress((prev) => {
+      const existing = prev[sentenceKey];
+      const nextBest = existing ? Math.max(Number(existing.bestScore || 0), result.score) : result.score;
+      const nextProgress = {
+        ...prev,
+        [sentenceKey]: {
+          bestScore: nextBest,
+          lastScore: result.score,
+          attemptsCount: (existing?.attemptsCount || 0) + 1,
+          updatedAt: Date.now(),
+        },
+      };
+      try {
+        localStorage.setItem(speakingProgressStorageKey, JSON.stringify(nextProgress));
+      } catch (e) {
+        console.warn('Could not persist speaking progress:', e);
+      }
+      return nextProgress;
+    });
 
     // Chỉ gọi Gemini AI phân tích khi người dùng đã đọc xong và có lỗi sai / gần đúng / thiếu từ / thừa từ
     const hasErrors =
@@ -495,7 +543,7 @@ export default function AISpeakingPracticeView({
       (Array.isArray(result.spokenWordsAnalysis) && result.spokenWordsAnalysis.some((sw) => !sw.isMatched));
 
     if (hasErrors) {
-      fetchGeminiIntonation(currentSentence.sentence, cleanSpoken, result.score, result.wordResults);
+      fetchGeminiIntonation(targetObj.sentence, cleanSpoken, result.score, result.wordResults);
     } else {
       setGeminiIntonation(null);
       setGeminiError('');
@@ -518,23 +566,24 @@ export default function AISpeakingPracticeView({
       recognition.lang = 'en-US';
 
       recognition.onstart = () => {
+        hasEvaluatedUtteranceRef.current = false;
         setIsListening(true);
         setSpeechError('');
         setRecognizedText('');
         latestTranscriptRef.current = '';
-        if (currentSentence?.sentence) {
-          setLiveIntonationWords(computeLiveIntonation(currentSentence.sentence, ''));
+        if (currentSentenceRef.current?.sentence) {
+          setLiveIntonationWords(computeLiveIntonation(currentSentenceRef.current.sentence, ''));
         }
       };
 
       recognition.onresult = (event) => {
         let interim = '';
         let final = '';
-        for (let i = event.resultIndex; i < event.results.length; ++i) {
+        for (let i = 0; i < event.results.length; ++i) {
           if (event.results[i].isFinal) {
-            final += event.results[i][0].transcript;
+            final += (final ? ' ' : '') + event.results[i][0].transcript;
           } else {
-            interim += event.results[i][0].transcript;
+            interim += (interim ? ' ' : '') + event.results[i][0].transcript;
           }
         }
         const currentText = (final || interim).trim();
@@ -542,8 +591,8 @@ export default function AISpeakingPracticeView({
         latestTranscriptRef.current = currentText;
 
         // Phân tích âm điệu thời gian thực khi đang đọc: tô màu xanh, vàng, đỏ tức thì
-        if (currentSentence?.sentence) {
-          const liveTokens = computeLiveIntonation(currentSentence.sentence, currentText);
+        if (currentSentenceRef.current?.sentence) {
+          const liveTokens = computeLiveIntonation(currentSentenceRef.current.sentence, currentText);
           setLiveIntonationWords(liveTokens);
         }
 
@@ -569,7 +618,7 @@ export default function AISpeakingPracticeView({
         stopAudioAnalyser();
         // Đảm bảo luôn chấm điểm nếu người dùng có nói nhưng chưa được kích hoạt ở onresult
         const finalText = latestTranscriptRef.current.trim();
-        if (finalText) {
+        if (finalText && !hasEvaluatedUtteranceRef.current) {
           handleEvaluate(finalText);
         }
       };
@@ -679,10 +728,11 @@ export default function AISpeakingPracticeView({
       }
       setIsListening(false);
       const finalText = latestTranscriptRef.current.trim();
-      if (finalText) {
+      if (finalText && !hasEvaluatedUtteranceRef.current) {
         handleEvaluate(finalText);
       }
     } else {
+      hasEvaluatedUtteranceRef.current = false;
       geminiReqIdRef.current++;
       setEvaluationResult(null);
       setGeminiIntonation(null);
@@ -721,10 +771,25 @@ export default function AISpeakingPracticeView({
     }
   };
 
-  // Tính điểm trung bình
-  const averageScore = scoresHistory.length > 0
-    ? Math.round(scoresHistory.reduce((a, b) => a + b, 0) / scoresHistory.length)
-    : 0;
+  // Tính số câu đã luyện (độc nhất) & điểm trung bình (trung bình điểm cao nhất mỗi câu đã luyện)
+  const practicedEntries = Object.values(practicedProgress || {});
+  const sessionCompletedCount = practicedEntries.length;
+  const averageScore = sessionCompletedCount > 0
+    ? Math.round(
+        practicedEntries.reduce((sum, entry) => sum + Number(entry?.bestScore ?? entry?.lastScore ?? 0), 0) /
+          sessionCompletedCount
+      )
+    : null;
+  const currentSentenceProgress = currentSentence
+    ? practicedProgress[String(currentSentence.id || currentSentence.sentence)]
+    : null;
+
+  const handleResetSpeakingStats = () => {
+    setPracticedProgress({});
+    try {
+      localStorage.removeItem(speakingProgressStorageKey);
+    } catch (e) {}
+  };
 
   return (
     <div className="speaking-practice-container" style={{ maxWidth: '980px', margin: '0 auto', padding: '24px 16px 80px' }}>
@@ -783,36 +848,76 @@ export default function AISpeakingPracticeView({
         </div>
 
         {/* Quick Session Stats */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
           <div
+            title="Số câu khác nhau bạn đã đọc và được hệ thống chấm điểm"
             style={{
               background: '#f8fafc',
               padding: '8px 16px',
               borderRadius: '12px',
               border: '1px solid #e2e8f0',
               textAlign: 'center',
-              minWidth: '85px',
+              minWidth: '88px',
             }}
           >
-            <div style={{ fontSize: '1.25rem', fontWeight: '900', color: '#0284c7' }}>{sessionCompletedCount}</div>
+            <div style={{ fontSize: '1.25rem', fontWeight: '900', color: '#0284c7' }}>
+              {sessionCompletedCount}
+            </div>
             <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: '600' }}>Câu đã luyện</div>
           </div>
 
           <div
+            title="Điểm trung bình các câu bạn đã luyện (tính theo điểm cao nhất của mỗi câu)"
             style={{
               background: '#f8fafc',
               padding: '8px 16px',
               borderRadius: '12px',
               border: '1px solid #e2e8f0',
               textAlign: 'center',
-              minWidth: '85px',
+              minWidth: '88px',
             }}
           >
-            <div style={{ fontSize: '1.25rem', fontWeight: '900', color: averageScore >= 80 ? '#16a34a' : averageScore >= 60 ? '#d97706' : '#dc2626' }}>
-              {averageScore > 0 ? `${averageScore}%` : '--'}
+            <div
+              style={{
+                fontSize: '1.25rem',
+                fontWeight: '900',
+                color:
+                  averageScore === null
+                    ? '#94a3b8'
+                    : averageScore >= 80
+                    ? '#16a34a'
+                    : averageScore >= 60
+                    ? '#d97706'
+                    : '#dc2626',
+              }}
+            >
+              {averageScore !== null ? `${averageScore}%` : '--'}
             </div>
             <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: '600' }}>Điểm TB</div>
           </div>
+
+          {sessionCompletedCount > 0 && (
+            <button
+              type="button"
+              onClick={handleResetSpeakingStats}
+              title="Đặt lại thống kê câu đã luyện & điểm trung bình"
+              style={{
+                background: '#ffffff',
+                border: '1px solid #e2e8f0',
+                color: '#64748b',
+                width: '36px',
+                height: '36px',
+                borderRadius: '10px',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: '0.82rem',
+              }}
+            >
+              <i className="fa-solid fa-rotate-left"></i>
+            </button>
+          )}
 
           {onNavigateToAICoach && (
             <button
@@ -959,8 +1064,29 @@ export default function AISpeakingPracticeView({
             </span>
           </div>
 
-          <div style={{ fontSize: '0.84rem', fontWeight: '700', color: '#64748b' }}>
-            Câu {currentIndex + 1} / {filteredSentences.length}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+            {currentSentenceProgress && (
+              <span
+                style={{
+                  backgroundColor: '#ecfdf5',
+                  color: '#059669',
+                  border: '1px solid #a7f3d0',
+                  fontSize: '0.72rem',
+                  fontWeight: '800',
+                  padding: '3px 9px',
+                  borderRadius: '999px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '4px',
+                }}
+              >
+                <i className="fa-solid fa-circle-check"></i>
+                <span>Đã luyện • Cao nhất: {currentSentenceProgress.bestScore}%</span>
+              </span>
+            )}
+            <div style={{ fontSize: '0.84rem', fontWeight: '700', color: '#64748b' }}>
+              Câu {currentIndex + 1} / {filteredSentences.length}
+            </div>
           </div>
         </div>
 
@@ -995,7 +1121,7 @@ export default function AISpeakingPracticeView({
               ? liveIntonationWords
               : computeLiveIntonation(currentSentence?.sentence || '', '');
 
-            // Ưu tiên cập nhật IPA chính xác hơn từ Gemini AI nếu đã có kết quả phân tích
+            // Ưu tiên cập nhật IPA chính xác từ: (1) Gemini AI phân tích -> (2) IPA AI đã lưu kèm câu mẫu -> (3) Từ điển cục bộ
             const geminiIpaMap = {};
             if (Array.isArray(geminiIntonation?.stress_and_rhythm)) {
               geminiIntonation.stress_and_rhythm.forEach((s) => {
@@ -1006,10 +1132,26 @@ export default function AISpeakingPracticeView({
               });
             }
 
-            const displayWords = baseWords.map((item) => ({
-              ...item,
-              ipa: geminiIpaMap[item.clean] || item.ipa || getWordIPA(item.word),
-            }));
+            const savedIpaMap = currentSentence?.ipaWords && typeof currentSentence.ipaWords === 'object'
+              ? currentSentence.ipaWords
+              : {};
+            const savedIpaTokens = currentSentence?.ipa
+              ? String(currentSentence.ipa).replace(/^\/|\/$/g, '').trim().split(/\s+/).filter(Boolean)
+              : [];
+
+            const displayWords = baseWords.map((item, idx) => {
+              const alignedSavedToken =
+                savedIpaTokens.length === baseWords.length ? savedIpaTokens[idx] : '';
+              return {
+                ...item,
+                ipa:
+                  geminiIpaMap[item.clean] ||
+                  savedIpaMap[item.clean] ||
+                  alignedSavedToken ||
+                  item.ipa ||
+                  getWordIPA(item.word),
+              };
+            });
 
             const getWordColor = (colorStatus) => {
               if (colorStatus === 'green') return '#16a34a';

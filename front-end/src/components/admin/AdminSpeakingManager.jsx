@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   getSpeakingSentences,
   addSpeakingSentence,
@@ -9,6 +9,8 @@ import {
   addSpeakingTopic,
   deleteSpeakingTopic,
 } from '../../utils/speakingStorage';
+import { aiAPI } from '../../services/api';
+import { getSentenceIPATokens } from '../../utils/ipaHelper';
 import ConfirmModal from '../common/ConfirmModal';
 import Pagination from '../common/Pagination';
 
@@ -28,6 +30,8 @@ export default function AdminSpeakingManager() {
     editingId: null,
     formData: {
       sentence: '',
+      ipa: '',
+      ipaWords: {},
       translation: '',
       level: 'A1',
       topic: 'DAILY',
@@ -35,6 +39,71 @@ export default function AdminSpeakingManager() {
       tips: '',
     },
   });
+
+  // Trạng thái AI tự động phiên âm IPA cho câu luyện nói
+  const [isGeneratingIPA, setIsGeneratingIPA] = useState(false);
+  const ipaReqIdRef = useRef(0);
+  const lastAutoSentenceRef = useRef('');
+
+  const handleGenerateSentenceIPA = async (targetSentence, silent = false) => {
+    const cleanText = (targetSentence || '').trim();
+    if (!cleanText || cleanText.length < 2) return;
+
+    const reqId = ++ipaReqIdRef.current;
+    setIsGeneratingIPA(true);
+    try {
+      const res = await aiAPI.generateIPA(cleanText, 'SENTENCE', 'US');
+      if (reqId !== ipaReqIdRef.current) return;
+      const data = res?.data?.data || res?.data || {};
+      if (data.ipa) {
+        lastAutoSentenceRef.current = cleanText;
+        setModalState((prev) => ({
+          ...prev,
+          formData: {
+            ...prev.formData,
+            ipa: data.ipa,
+            ipaWords: data.word_ipa_map || {},
+          },
+        }));
+        if (!silent) showToast('AI đã tự động phiên âm IPA chuẩn cho câu luyện nói!');
+        return;
+      }
+      throw new Error('Empty IPA');
+    } catch (err) {
+      if (reqId !== ipaReqIdRef.current) return;
+      // Fallback sang bộ từ điển cục bộ nếu mất kết nối AI
+      const tokens = getSentenceIPATokens(cleanText);
+      const fallbackIpa = tokens.length > 0 ? `/${tokens.map((t) => t.ipa).join(' ')}/` : '';
+      const fallbackMap = {};
+      tokens.forEach((t) => {
+        if (t.clean && t.ipa) fallbackMap[t.clean] = t.ipa;
+      });
+      lastAutoSentenceRef.current = cleanText;
+      setModalState((prev) => ({
+        ...prev,
+        formData: {
+          ...prev.formData,
+          ipa: fallbackIpa,
+          ipaWords: fallbackMap,
+        },
+      }));
+    } finally {
+      if (reqId === ipaReqIdRef.current) {
+        setIsGeneratingIPA(false);
+      }
+    }
+  };
+
+  // Tự động gọi AI phiên âm IPA sau khi ngừng gõ câu tiếng Anh 700ms
+  useEffect(() => {
+    if (!modalState.isOpen) return;
+    const text = (modalState.formData.sentence || '').trim();
+    if (!text || text.length < 3 || text === lastAutoSentenceRef.current) return;
+    const timer = setTimeout(() => {
+      handleGenerateSentenceIPA(text, true);
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [modalState.isOpen, modalState.formData.sentence]);
 
   // Modal State cho Quản Lý Danh Mục Chủ Đề
   const [topicModalState, setTopicModalState] = useState({
@@ -107,12 +176,15 @@ export default function AdminSpeakingManager() {
 
   // Mở modal tạo câu mới
   const handleOpenCreate = () => {
+    lastAutoSentenceRef.current = '';
     setModalState({
       isOpen: true,
       mode: 'CREATE',
       editingId: null,
       formData: {
         sentence: '',
+        ipa: '',
+        ipaWords: {},
         translation: '',
         level: 'A1',
         topic: topics[0]?.id || 'DAILY',
@@ -124,12 +196,15 @@ export default function AdminSpeakingManager() {
 
   // Mở modal sửa câu
   const handleOpenEdit = (item) => {
+    lastAutoSentenceRef.current = (item.sentence || '').trim();
     setModalState({
       isOpen: true,
       mode: 'EDIT',
       editingId: item.id,
       formData: {
         sentence: item.sentence || '',
+        ipa: item.ipa || '',
+        ipaWords: item.ipaWords || {},
         translation: item.translation || '',
         level: item.level || 'A1',
         topic: item.topic || 'DAILY',
@@ -142,7 +217,7 @@ export default function AdminSpeakingManager() {
   // Lưu câu (Thêm / Sửa)
   const handleSubmitForm = (e) => {
     e.preventDefault();
-    let { sentence, translation, level, topic, customTopicName, tips } = modalState.formData;
+    let { sentence, ipa, ipaWords, translation, level, topic, customTopicName, tips } = modalState.formData;
 
     if (!sentence.trim()) {
       alert('Vui lòng nhập câu tiếng Anh chuẩn!');
@@ -169,10 +244,10 @@ export default function AdminSpeakingManager() {
     }
 
     if (modalState.mode === 'CREATE') {
-      addSpeakingSentence({ sentence, translation, level, topic, tips });
-      showToast('Đã thêm câu luyện nói mới thành công!');
+      addSpeakingSentence({ sentence, ipa, ipaWords, translation, level, topic, tips });
+      showToast('Đã thêm câu luyện nói mới kèm phiên âm IPA thành công!');
     } else {
-      updateSpeakingSentence(modalState.editingId, { sentence, translation, level, topic, tips });
+      updateSpeakingSentence(modalState.editingId, { sentence, ipa, ipaWords, translation, level, topic, tips });
       showToast('Đã cập nhật câu luyện nói thành công!');
     }
     setModalState((prev) => ({ ...prev, isOpen: false }));
@@ -524,12 +599,18 @@ export default function AdminSpeakingManager() {
                             alignItems: 'center',
                             justifyContent: 'center',
                             fontSize: '0.75rem',
+                            flexShrink: 0,
                           }}
                           title="Nghe thử giọng đọc AI"
                         >
                           <i className="fa-solid fa-volume-high"></i>
                         </button>
                       </div>
+                      {item.ipa && (
+                        <div style={{ marginTop: '4px', fontSize: '0.78rem', fontWeight: '500', color: '#0369a1', fontFamily: '"Segoe UI", Arial, sans-serif' }}>
+                          {item.ipa}
+                        </div>
+                      )}
                     </td>
                     <td style={{ padding: '12px 14px', color: '#475569' }}>{item.translation}</td>
                     <td style={{ padding: '12px 14px', color: '#64748b', fontSize: '0.8rem' }}>
@@ -637,12 +718,71 @@ export default function AdminSpeakingManager() {
                   placeholder="Ví dụ: Nice to meet you. I am excited to learn English."
                   value={modalState.formData.sentence}
                   onChange={(e) => setModalState((prev) => ({ ...prev, formData: { ...prev.formData, sentence: e.target.value } }))}
+                  onBlur={() => {
+                    const text = (modalState.formData.sentence || '').trim();
+                    if (text && text !== lastAutoSentenceRef.current) {
+                      handleGenerateSentenceIPA(text, true);
+                    }
+                  }}
                   style={{
                     width: '100%',
                     padding: '10px 12px',
                     borderRadius: '8px',
                     border: '1px solid #cbd5e1',
                     fontSize: '0.9rem',
+                    outline: 'none',
+                    boxSizing: 'border-box',
+                  }}
+                />
+              </div>
+
+              {/* Phiên âm IPA (Tự động sinh bằng AI sau khi điền câu) */}
+              <div style={{ marginBottom: '16px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', gap: '8px' }}>
+                  <label style={{ fontSize: '0.84rem', fontWeight: '700', color: '#334155', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <span>Phiên âm IPA chuẩn (AI tự động chuyển đổi):</span>
+                    {isGeneratingIPA && (
+                      <span style={{ fontSize: '0.74rem', color: '#7c3aed', fontWeight: '700' }}>
+                        <i className="fa-solid fa-circle-notch fa-spin"></i> Đang phiên âm...
+                      </span>
+                    )}
+                  </label>
+                  <button
+                    type="button"
+                    disabled={isGeneratingIPA || !modalState.formData.sentence.trim()}
+                    onClick={() => handleGenerateSentenceIPA(modalState.formData.sentence, false)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      padding: '4px 10px',
+                      borderRadius: '6px',
+                      border: '1px solid #ddd6fe',
+                      backgroundColor: '#f5f3ff',
+                      color: '#7c3aed',
+                      fontSize: '0.75rem',
+                      fontWeight: '700',
+                      cursor: isGeneratingIPA || !modalState.formData.sentence.trim() ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    <i className={`fa-solid ${isGeneratingIPA ? 'fa-circle-notch fa-spin' : 'fa-wand-magic-sparkles'}`}></i>
+                    <span>AI Phiên âm IPA</span>
+                  </button>
+                </div>
+                <input
+                  type="text"
+                  placeholder="/naɪs tuː miːt juː ... / (Tự động tạo ngay sau khi nhập câu tiếng Anh)"
+                  value={modalState.formData.ipa || ''}
+                  onChange={(e) => setModalState((prev) => ({ ...prev, formData: { ...prev.formData, ipa: e.target.value } }))}
+                  style={{
+                    width: '100%',
+                    padding: '9px 12px',
+                    borderRadius: '8px',
+                    border: '1px solid #bae6fd',
+                    backgroundColor: '#f0f9ff',
+                    color: '#0369a1',
+                    fontSize: '0.88rem',
+                    fontFamily: '"Segoe UI", Arial, sans-serif',
                     outline: 'none',
                     boxSizing: 'border-box',
                   }}

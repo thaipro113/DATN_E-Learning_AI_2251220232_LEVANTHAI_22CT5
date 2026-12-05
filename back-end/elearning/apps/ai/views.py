@@ -561,4 +561,43 @@ class AIRoadmapGenerateAPIView(APIView):
             )
 
 
+class GenerateIPAAPIView(APIView):
+    """
+    API Endpoint cho phép tự động phiên âm IPA chuẩn quốc tế bằng AI
+    cho câu luyện nói (Speaking) hoặc từ vựng (Flashcard).
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        from .llm_client import get_llm_provider
+        from .serializers import GenerateIPARequestSerializer
+
+        serializer = GenerateIPARequestSerializer(data=request.data)
+        if not serializer.is_valid():
+            return error_response(
+                message="Dữ liệu phiên âm IPA không hợp lệ.",
+                errors=serializer.errors,
+                status_code=status.HTTP_400_BAD_REQUEST
+            )
+
+        text = serializer.validated_data.get('text', '').strip()
+        mode = serializer.validated_data.get('mode', 'SENTENCE')
+        accent = serializer.validated_data.get('accent', 'US')
+        context = serializer.validated_data.get('context', '').strip()
+
+        try:
+            llm = get_llm_provider()
+            result = llm.generate_ipa(text=text, mode=mode, accent=accent, context=context)
+            return success_response(
+                data=result,
+                message="AI đã phiên âm IPA thành công!",
+                status_code=status.HTTP_200_OK
+            )
+        except Exception as e:
+            return error_response(
+                message=f"Lỗi khi gọi AI phiên âm IPA: {str(e)}",
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+
 

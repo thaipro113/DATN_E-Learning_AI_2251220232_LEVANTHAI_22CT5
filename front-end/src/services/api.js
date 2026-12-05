@@ -35,6 +35,7 @@ apiClient.interceptors.request.use((config) => {
     url.includes('auth/register') ||
     url.includes('auth/verify-otp') ||
     url.includes('auth/resend-otp') ||
+    url.includes('auth/forgot-password') ||
     url.includes('auth/refresh');
   if (!isPublicAuthEndpoint) {
     const token = localStorage.getItem('access_token');
@@ -52,6 +53,9 @@ export const authAPI = {
   register: (data) => apiClient.post('auth/register/', data),
   verifyOtp: (data) => apiClient.post('auth/verify-otp/', data),
   resendOtp: (data) => apiClient.post('auth/resend-otp/', data),
+  forgotPasswordRequest: (data) => apiClient.post('auth/forgot-password/', data),
+  forgotPasswordVerifyOtp: (data) => apiClient.post('auth/forgot-password/verify-otp/', data),
+  resetPassword: (data) => apiClient.post('auth/forgot-password/reset/', data),
   getProfile: () => apiClient.get('auth/me/'),
   updateProfile: (data) => apiClient.patch('auth/me/', data),
   changePassword: (data) => apiClient.post('auth/change-password/', data),
@@ -148,6 +152,9 @@ export const aiAPI = {
   generateRoadmap: (data) => apiClient.post('ai/roadmap/generate/', data),
   // Gemini AI Phân tích & Hướng dẫn âm điệu khi học viên luyện nói
   analyzeSpeechIntonation: (data) => apiClient.post('ai/speaking/analyze-intonation/', data),
+  // AI Tự động phiên âm IPA chuẩn cho Luyện nói (SENTENCE) & Flashcard (WORD)
+  generateIPA: (text, mode = 'SENTENCE', accent = 'US', context = '') =>
+    apiClient.post('ai/ipa/generate/', { text, mode, accent, context }),
 };
 
 export const recommendationAPI = {

@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { aiAPI } from '../../services/api';
+import { getSentenceIPATokens } from '../../utils/ipaHelper';
 import {
   DEFAULT_VOCABULARY_DECKS,
   getStoredCustomDecks,
@@ -58,6 +60,59 @@ export default function AdminFlashcardManager() {
   });
 
   const [toastMsg, setToastMsg] = useState(null);
+  const [isGeneratingWordIPA, setIsGeneratingWordIPA] = useState(false);
+  const wordIpaReqIdRef = useRef(0);
+  const lastAutoWordRef = useRef('');
+
+  const handleGenerateFlashcardIPA = async (targetWord, silent = false) => {
+    const cleanWordText = (targetWord || '').trim();
+    if (!cleanWordText || cleanWordText.length < 2) return;
+    const reqId = ++wordIpaReqIdRef.current;
+    setIsGeneratingWordIPA(true);
+    try {
+      const ctx = [wordModal.type, wordModal.meaning].filter(Boolean).join(' - ');
+      const res = await aiAPI.generateIPA(cleanWordText, 'WORD', 'US', ctx);
+      if (reqId !== wordIpaReqIdRef.current) return;
+      const data = res?.data?.data || res?.data || {};
+      if (data.ipa) {
+        lastAutoWordRef.current = cleanWordText;
+        setWordModal((prev) => ({ ...prev, ipa: data.ipa }));
+        if (!silent) showToast('AI đã tự động phiên âm IPA chuẩn cho từ vựng!');
+        return;
+      }
+      throw new Error('Empty IPA');
+    } catch (err) {
+      if (reqId !== wordIpaReqIdRef.current) return;
+      const tokens = getSentenceIPATokens(cleanWordText);
+      const fallbackIpa = tokens.length > 0 ? `/${tokens.map((t) => t.ipa).join(' ')}/` : '';
+      if (fallbackIpa) {
+        lastAutoWordRef.current = cleanWordText;
+        setWordModal((prev) => ({ ...prev, ipa: fallbackIpa }));
+      }
+    } finally {
+      if (reqId === wordIpaReqIdRef.current) {
+        setIsGeneratingWordIPA(false);
+      }
+    }
+  };
+
+  // Tự động gọi AI phiên âm IPA sau khi ngừng nhập Từ Tiếng Anh 700ms
+  useEffect(() => {
+    if (!wordModal.isOpen) {
+      lastAutoWordRef.current = '';
+      return;
+    }
+    const text = (wordModal.word || '').trim();
+    if (!text || text.length < 2 || text === lastAutoWordRef.current) return;
+    if (wordModal.mode === 'edit' && wordModal.ipa && !lastAutoWordRef.current) {
+      lastAutoWordRef.current = text;
+      return;
+    }
+    const timer = setTimeout(() => {
+      handleGenerateFlashcardIPA(text, true);
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [wordModal.isOpen, wordModal.word]);
 
   const showToast = (text, type = 'success') => {
     setToastMsg({ text, type });
@@ -1397,7 +1452,7 @@ export default function AdminFlashcardManager() {
                 </select>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: '12px' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1.6fr 1.4fr 1fr', gap: '12px' }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.84rem', fontWeight: '700', color: 'var(--text-main)', marginBottom: '5px' }}>
                     Từ Tiếng Anh <span style={{ color: '#ef4444' }}>*</span>
@@ -1408,6 +1463,12 @@ export default function AdminFlashcardManager() {
                     placeholder="VD: Comprehensive"
                     value={wordModal.word}
                     onChange={(e) => setWordModal({ ...wordModal, word: e.target.value })}
+                    onBlur={() => {
+                      const text = (wordModal.word || '').trim();
+                      if (text && text !== lastAutoWordRef.current) {
+                        handleGenerateFlashcardIPA(text, true);
+                      }
+                    }}
                     style={{
                       width: '100%',
                       padding: '9px 12px',
@@ -1422,22 +1483,46 @@ export default function AdminFlashcardManager() {
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.84rem', fontWeight: '700', color: 'var(--text-main)', marginBottom: '5px' }}>
-                    Phiên âm IPA
-                  </label>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '5px', gap: '4px' }}>
+                    <label style={{ fontSize: '0.84rem', fontWeight: '700', color: 'var(--text-main)' }}>
+                      Phiên âm IPA
+                    </label>
+                    <button
+                      type="button"
+                      disabled={isGeneratingWordIPA || !wordModal.word.trim()}
+                      onClick={() => handleGenerateFlashcardIPA(wordModal.word, false)}
+                      title="AI tự động phiên âm IPA chuẩn"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        padding: '2px 7px',
+                        borderRadius: '5px',
+                        border: '1px solid #ddd6fe',
+                        backgroundColor: '#f5f3ff',
+                        color: '#7c3aed',
+                        fontSize: '0.7rem',
+                        fontWeight: '700',
+                        cursor: isGeneratingWordIPA || !wordModal.word.trim() ? 'not-allowed' : 'pointer',
+                      }}
+                    >
+                      <i className={`fa-solid ${isGeneratingWordIPA ? 'fa-circle-notch fa-spin' : 'fa-wand-magic-sparkles'}`}></i>
+                      <span>{isGeneratingWordIPA ? 'Đang tạo...' : 'AI IPA'}</span>
+                    </button>
+                  </div>
                   <input
                     type="text"
-                    placeholder="/kɑːm.prəˈhen.sɪv/"
+                    placeholder={isGeneratingWordIPA ? 'AI đang phiên âm...' : '/kɑːm.prəˈhen.sɪv/'}
                     value={wordModal.ipa}
                     onChange={(e) => setWordModal({ ...wordModal, ipa: e.target.value })}
                     style={{
                       width: '100%',
                       padding: '9px 12px',
                       borderRadius: '8px',
-                      border: '1px solid var(--border-color)',
+                      border: '1px solid #bae6fd',
                       fontSize: '0.88rem',
-                      backgroundColor: 'var(--bg-subtle)',
-                      color: 'var(--text-main)',
+                      backgroundColor: '#f0f9ff',
+                      color: '#0369a1',
                     }}
                   />
                 </div>
