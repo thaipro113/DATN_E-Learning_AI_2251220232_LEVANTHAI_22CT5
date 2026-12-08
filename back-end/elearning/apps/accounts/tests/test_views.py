@@ -28,6 +28,9 @@ class AccountsAPITest(APITestCase):
         self.register_url = reverse('accounts:register')
         self.verify_otp_url = reverse('accounts:verify_otp')
         self.resend_otp_url = reverse('accounts:resend_otp')
+        self.forgot_password_url = reverse('accounts:forgot_password')
+        self.forgot_password_verify_url = reverse('accounts:forgot_password_verify_otp')
+        self.reset_password_url = reverse('accounts:reset_password')
         self.login_url = reverse('accounts:login')
         self.refresh_url = reverse('accounts:token_refresh')
         self.profile_url = reverse('accounts:user_profile')
@@ -238,6 +241,80 @@ class AccountsAPITest(APITestCase):
         response = self.client.post(self.login_url, payload)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(response.data['errors']['error_code'], 'ACCOUNT_DISABLED')
+
+    # ------------------ 2b. Test Forgot Password via OTP APIs ------------------
+    def test_forgot_password_full_flow_unlocks_account_and_is_single_use(self):
+        """Quên mật khẩu: gửi OTP -> sai OTP đếm lùi -> đúng OTP cấp reset_token -> đổi mật khẩu, mở khóa & vô hiệu token."""
+        # Giả lập tài khoản đang bị khóa do nhập sai mật khẩu 5 lần
+        self.user.failed_login_attempts = 5
+        self.user.locked_until = timezone.now() + timedelta(minutes=15)
+        self.user.save()
+
+        # Bước 1: Yêu cầu gửi OTP quên mật khẩu
+        req_res = self.client.post(self.forgot_password_url, {'email': self.user.email})
+        self.assertEqual(req_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('đặt lại mật khẩu', mail.outbox[0].subject.lower())
+
+        real_code = _extract_otp_from_email(mail.outbox[0])
+        wrong_code = '000000' if real_code != '000000' else '999999'
+
+        # Bước 2a: Nhập sai OTP -> báo remaining_attempts = 4
+        wrong_res = self.client.post(self.forgot_password_verify_url, {
+            'email': self.user.email,
+            'otp_code': wrong_code
+        })
+        self.assertEqual(wrong_res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(wrong_res.data['errors']['error_code'], 'OTP_INVALID')
+        self.assertEqual(wrong_res.data['errors']['remaining_attempts'], 4)
+
+        # Bước 2b: Nhập đúng OTP -> nhận reset_token
+        verify_res = self.client.post(self.forgot_password_verify_url, {
+            'email': self.user.email,
+            'otp_code': real_code
+        })
+        self.assertEqual(verify_res.status_code, status.HTTP_200_OK)
+        reset_token = verify_res.data['data']['reset_token']
+        self.assertTrue(len(reset_token) > 20)
+
+        # Bước 3: Đặt mật khẩu mới
+        reset_res = self.client.post(self.reset_password_url, {
+            'reset_token': reset_token,
+            'new_password': 'RecoveredPassword999!',
+            'confirm_new_password': 'RecoveredPassword999!'
+        })
+        self.assertEqual(reset_res.status_code, status.HTTP_200_OK)
+
+        # Đăng nhập bằng mật khẩu mới thành công ngay (đã tự mở khóa)
+        login_res = self.client.post(self.login_url, {
+            'email': self.user.email,
+            'password': 'RecoveredPassword999!'
+        })
+        self.assertEqual(login_res.status_code, status.HTTP_200_OK)
+
+        # Dùng lại reset_token lần 2 bị chặn
+        reuse_res = self.client.post(self.reset_password_url, {
+            'reset_token': reset_token,
+            'new_password': 'AnotherPassword999!',
+            'confirm_new_password': 'AnotherPassword999!'
+        })
+        self.assertEqual(reuse_res.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(reuse_res.data['errors']['error_code'], 'RESET_TOKEN_USED')
+
+    def test_forgot_password_nonexistent_email_does_not_leak_or_send_mail(self):
+        """Yêu cầu quên mật khẩu với email không tồn tại vẫn trả 200 chung chung và không gửi email."""
+        res = self.client.post(self.forgot_password_url, {'email': 'ghost_user@example.com'})
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_forgot_password_resend_cooldown(self):
+        """Yêu cầu gửi lại mã quên mật khẩu quá nhanh (<60s) bị chặn 429 OTP_COOLDOWN."""
+        res1 = self.client.post(self.forgot_password_url, {'email': self.user.email})
+        self.assertEqual(res1.status_code, status.HTTP_200_OK)
+
+        res2 = self.client.post(self.forgot_password_url, {'email': self.user.email})
+        self.assertEqual(res2.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+        self.assertEqual(res2.data['errors']['error_code'], 'OTP_COOLDOWN')
 
     # ------------------ 3. Test Token Refresh API ------------------
     def test_token_refresh_success(self):

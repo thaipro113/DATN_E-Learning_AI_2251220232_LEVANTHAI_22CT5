@@ -22,6 +22,12 @@ export default function OtpVerificationStep({
   initialExpiresIn = 300,
   initialCooldown = 60,
   initialNotice = '',
+  title = 'Xác Thực Email Bằng Mã OTP',
+  submitLabel = 'Xác Thực Tài Khoản',
+  verifyingLabel = 'Đang xác thực mã OTP...',
+  backLabel = 'Quay lại / Dùng email khác',
+  verifyHandler = authAPI.verifyOtp,
+  resendHandler = authAPI.resendOtp,
   onVerified,
   onBack,
   onGoToLogin,
@@ -80,14 +86,14 @@ export default function OtpVerificationStep({
     setInfoMsg('');
 
     try {
-      const res = await authAPI.verifyOtp({
+      const res = await verifyHandler({
         email: email.trim().toLowerCase(),
         otp_code: otpCode,
       });
       const responseData = res.data?.data || res.data;
       const tokens = responseData?.tokens || responseData;
       const userObj = responseData?.user || responseData;
-      onVerified(userObj, tokens);
+      onVerified(userObj, tokens, responseData);
     } catch (err) {
       const errData = err.response?.data;
       const errDetail = errData?.errors || {};
@@ -211,7 +217,7 @@ export default function OtpVerificationStep({
     setInfoMsg('');
 
     try {
-      const res = await authAPI.resendOtp({ email: email.trim().toLowerCase() });
+      const res = await resendHandler({ email: email.trim().toLowerCase() });
       const data = res.data?.data || {};
       setExpiresLeft(data.otp_expires_in ?? 300);
       setCooldownLeft(data.resend_cooldown ?? 60);
@@ -253,7 +259,7 @@ export default function OtpVerificationStep({
         <div className="otp-mail-icon">
           <i className="fa-solid fa-envelope-circle-check"></i>
         </div>
-        <h3 className="otp-title">Xác Thực Email Bằng Mã OTP</h3>
+        <h3 className="otp-title">{title}</h3>
         <p className="otp-subtitle">
           Chúng tôi đã gửi mã xác thực gồm <strong>6 chữ số</strong> đến hộp thư{' '}
           <strong className="otp-email-badge">{maskEmail(email)}</strong>.
@@ -345,12 +351,12 @@ export default function OtpVerificationStep({
             {isVerifying ? (
               <>
                 <i className="fa-solid fa-spinner fa-spin"></i>
-                <span>Đang xác thực mã OTP...</span>
+                <span>{verifyingLabel}</span>
               </>
             ) : (
               <>
                 <i className="fa-solid fa-shield-check"></i>
-                <span>Xác Thực Tài Khoản</span>
+                <span>{submitLabel}</span>
               </>
             )}
           </button>
@@ -380,7 +386,7 @@ export default function OtpVerificationStep({
         {onBack && (
           <button type="button" onClick={onBack} className="otp-back-btn">
             <i className="fa-solid fa-arrow-left"></i>
-            <span>Quay lại / Dùng email khác</span>
+            <span>{backLabel}</span>
           </button>
         )}
       </div>

@@ -8,6 +8,7 @@ from typing import Any, Dict, Optional, Tuple
 
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
+from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -103,16 +104,40 @@ class OTPService:
 
     @staticmethod
     def send_otp_email(user: CustomUser, otp_code: str, purpose: str = OTPPurpose.REGISTER) -> None:
-        """Gửi email chứa mã OTP 6 số với cả nội dung text và giao diện HTML đẹp."""
+        """Gửi email chứa mã OTP 6 số với cả nội dung text và giao diện HTML đẹp theo từng mục đích."""
         expire_minutes = max(1, getattr(settings, 'OTP_EXPIRE_SECONDS', 300) // 60)
-        subject = f"[E-Learning AI] Mã xác thực tài khoản của bạn: {otp_code}"
+        max_attempts = getattr(settings, 'OTP_MAX_ATTEMPTS', 5)
+
+        if purpose == OTPPurpose.RESET_PASSWORD:
+            subject = f"[E-Learning AI] Mã OTP đặt lại mật khẩu của bạn: {otp_code}"
+            header_subtitle = "Yêu cầu đặt lại mật khẩu tài khoản"
+            intro_html = (
+                "Chúng tôi vừa nhận được yêu cầu <strong>đặt lại mật khẩu</strong> cho tài khoản "
+                "<strong>E-Learning AI</strong> của bạn. Vui lòng nhập mã xác thực 6 chữ số dưới đây "
+                "để tiếp tục tạo mật khẩu mới:"
+            )
+            intro_text = (
+                f"Mã xác thực OTP 6 số để đặt lại mật khẩu tài khoản E-Learning AI của bạn là: {otp_code}\n"
+            )
+            footer_note = "Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua email này — mật khẩu của bạn vẫn an toàn."
+        else:
+            subject = f"[E-Learning AI] Mã xác thực tài khoản của bạn: {otp_code}"
+            header_subtitle = "Xác thực địa chỉ Email đăng ký tài khoản"
+            intro_html = (
+                "Cảm ơn bạn đã đăng ký tài khoản trên hệ thống <strong>E-Learning AI</strong>. "
+                "Vui lòng nhập mã xác thực 6 chữ số dưới đây để kích hoạt tài khoản của bạn:"
+            )
+            intro_text = (
+                f"Mã xác thực OTP 6 số để hoàn tất đăng ký tài khoản E-Learning AI của bạn là: {otp_code}\n"
+            )
+            footer_note = "Nếu bạn không yêu cầu đăng ký tài khoản, hãy bỏ qua email này."
 
         text_content = (
             f"Xin chào {user.full_name},\n\n"
-            f"Mã xác thực OTP 6 số để hoàn tất đăng ký tài khoản E-Learning AI của bạn là: {otp_code}\n"
+            f"{intro_text}"
             f"Mã có hiệu lực trong vòng {expire_minutes} phút và chỉ sử dụng được một lần.\n\n"
             f"Vì lý do bảo mật, tuyệt đối không chia sẻ mã này cho bất kỳ ai.\n"
-            f"Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email.\n\n"
+            f"{footer_note}\n\n"
             f"Trân trọng,\nĐội ngũ E-Learning AI Platform"
         )
 
@@ -120,13 +145,12 @@ class OTPService:
         <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 560px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
           <div style="background: linear-gradient(135deg, #0284c7, #2563eb); padding: 24px 28px; color: #ffffff;">
             <h2 style="margin: 0; font-size: 20px; font-weight: 700;">E-Learning AI Platform</h2>
-            <p style="margin: 6px 0 0; font-size: 13px; opacity: 0.92;">Xác thực địa chỉ Email đăng ký tài khoản</p>
+            <p style="margin: 6px 0 0; font-size: 13px; opacity: 0.92;">{header_subtitle}</p>
           </div>
           <div style="padding: 28px; color: #0f172a; line-height: 1.6;">
             <p style="margin: 0 0 12px; font-size: 15px;">Xin chào <strong>{user.full_name}</strong>,</p>
             <p style="margin: 0 0 20px; font-size: 14px; color: #334155;">
-              Cảm ơn bạn đã đăng ký tài khoản trên hệ thống <strong>E-Learning AI</strong>.
-              Vui lòng nhập mã xác thực 6 chữ số dưới đây để kích hoạt tài khoản của bạn:
+              {intro_html}
             </p>
             <div style="text-align: center; margin: 24px 0;">
               <div style="display: inline-block; padding: 14px 32px; background: #f0f9ff; border: 2px dashed #0284c7; border-radius: 10px; font-size: 32px; font-weight: 800; letter-spacing: 10px; color: #0369a1;">
@@ -135,12 +159,12 @@ class OTPService:
             </div>
             <p style="margin: 0 0 10px; font-size: 13px; color: #475569;">
               • Mã OTP có hiệu lực trong vòng <strong>{expire_minutes} phút</strong>.<br/>
-              • Mã sẽ tự động bị hủy nếu nhập sai quá <strong>{getattr(settings, 'OTP_MAX_ATTEMPTS', 5)} lần</strong>.<br/>
+              • Mã sẽ tự động bị hủy nếu nhập sai quá <strong>{max_attempts} lần</strong>.<br/>
               • Tuyệt đối không chia sẻ mã này cho bất kỳ ai.
             </p>
             <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 22px 0;" />
             <p style="margin: 0; font-size: 12px; color: #94a3b8;">
-              Nếu bạn không yêu cầu đăng ký tài khoản, hãy bỏ qua email này.
+              {footer_note}
             </p>
           </div>
         </div>
@@ -315,7 +339,7 @@ class OTPService:
     @staticmethod
     def resend_otp(email: str, purpose: str = OTPPurpose.REGISTER) -> Dict[str, Any]:
         """
-        Gửi lại mã OTP 6 số cho tài khoản chưa xác thực (có chống user enumeration & chống spam).
+        Gửi lại mã OTP 6 số cho tài khoản chưa xác thực hoặc đặt lại mật khẩu (có chống user enumeration & chống spam).
         """
         normalized_email = email.lower().strip()
         expire_seconds = getattr(settings, 'OTP_EXPIRE_SECONDS', 300)
@@ -338,7 +362,125 @@ class OTPService:
                 status_code=status.HTTP_400_BAD_REQUEST,
             )
 
+        if purpose == OTPPurpose.RESET_PASSWORD and not user.is_active:
+            # Không tiết lộ tài khoản bị khóa hay không tồn tại ở luồng quên mật khẩu
+            return {
+                'email': normalized_email,
+                'otp_expires_in': expire_seconds,
+                'resend_cooldown': cooldown_seconds,
+            }
+
         return OTPService.create_and_send_otp(user, purpose=purpose, enforce_limits=True)
+
+    @staticmethod
+    def _password_fingerprint(password_hash: str) -> str:
+        """Tạo dấu vân tay ngắn từ hash mật khẩu hiện tại để reset_token chỉ dùng được đúng 1 lần."""
+        return hashlib.sha256(password_hash.encode('utf-8')).hexdigest()[:16]
+
+    @staticmethod
+    def request_password_reset_otp(email: str) -> Dict[str, Any]:
+        """
+        Bước 1 Quên mật khẩu: gửi mã OTP 6 số đặt lại mật khẩu về email nếu tài khoản tồn tại & đang hoạt động.
+        Chống User Enumeration: luôn trả cùng cấu trúc response khi email không tồn tại.
+        """
+        normalized_email = email.lower().strip()
+        expire_seconds = getattr(settings, 'OTP_EXPIRE_SECONDS', 300)
+        cooldown_seconds = getattr(settings, 'OTP_RESEND_COOLDOWN', 60)
+
+        user = CustomUser.objects.filter(email=normalized_email).first()
+        if not user or not user.is_active:
+            return {
+                'email': normalized_email,
+                'otp_expires_in': expire_seconds,
+                'resend_cooldown': cooldown_seconds,
+            }
+
+        meta = OTPService.create_and_send_otp(
+            user,
+            purpose=OTPPurpose.RESET_PASSWORD,
+            enforce_limits=True,
+        )
+        return {
+            'email': meta['email'],
+            'otp_expires_in': meta['otp_expires_in'],
+            'resend_cooldown': meta['resend_cooldown'],
+        }
+
+    @staticmethod
+    def verify_password_reset_otp(email: str, otp_code: str) -> Dict[str, Any]:
+        """
+        Bước 2 Quên mật khẩu: kiểm tra mã OTP 6 số và cấp reset_token ký số ngắn hạn (10 phút, dùng 1 lần).
+        """
+        user = OTPService.verify_otp(
+            email=email,
+            otp_code=otp_code,
+            purpose=OTPPurpose.RESET_PASSWORD,
+        )
+        reset_ttl = getattr(settings, 'PASSWORD_RESET_TOKEN_EXPIRE_SECONDS', 600)
+        signer = TimestampSigner(salt='accounts.password_reset')
+        payload = f"{user.id}|{OTPService._password_fingerprint(user.password)}"
+        reset_token = signer.sign(payload)
+        return {
+            'email': user.email,
+            'reset_token': reset_token,
+            'expires_in': reset_ttl,
+        }
+
+    @staticmethod
+    def reset_password_with_token(reset_token: str, new_password: str) -> CustomUser:
+        """
+        Bước 3 Quên mật khẩu: kiểm tra chữ ký & thời hạn reset_token, đặt mật khẩu mới và mở khóa tài khoản.
+        """
+        reset_ttl = getattr(settings, 'PASSWORD_RESET_TOKEN_EXPIRE_SECONDS', 600)
+        signer = TimestampSigner(salt='accounts.password_reset')
+
+        try:
+            unsigned = signer.unsign(reset_token, max_age=reset_ttl)
+            user_id_str, token_fingerprint = unsigned.split('|', 1)
+            user_uuid = uuid.UUID(user_id_str)
+        except SignatureExpired as exc:
+            raise AuthFlowError(
+                message="Phiên đặt lại mật khẩu đã hết hạn. Vui lòng yêu cầu mã OTP mới.",
+                error_code='RESET_TOKEN_EXPIRED',
+                status_code=status.HTTP_400_BAD_REQUEST,
+            ) from exc
+        except (BadSignature, ValueError) as exc:
+            raise AuthFlowError(
+                message="Phiên đặt lại mật khẩu không hợp lệ. Vui lòng thực hiện lại từ đầu.",
+                error_code='RESET_TOKEN_INVALID',
+                status_code=status.HTTP_400_BAD_REQUEST,
+            ) from exc
+
+        user = CustomUser.objects.filter(id=user_uuid).first()
+        if not user or not user.is_active:
+            raise AuthFlowError(
+                message="Tài khoản không tồn tại hoặc đã bị vô hiệu hóa.",
+                error_code='RESET_TOKEN_INVALID',
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+
+        current_fingerprint = OTPService._password_fingerprint(user.password)
+        if not hmac.compare_digest(current_fingerprint, token_fingerprint):
+            raise AuthFlowError(
+                message="Liên kết/phiên đặt lại mật khẩu này đã được sử dụng. Vui lòng đăng nhập bằng mật khẩu mới.",
+                error_code='RESET_TOKEN_USED',
+                status_code=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user.set_password(new_password)
+        user.is_email_verified = True
+        user.failed_login_attempts = 0
+        user.locked_until = None
+        user.save(
+            update_fields=[
+                'password',
+                'is_email_verified',
+                'failed_login_attempts',
+                'locked_until',
+                'updated_at',
+            ]
+        )
+        return user
 
 
 class AuthService:

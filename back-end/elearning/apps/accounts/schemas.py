@@ -5,10 +5,13 @@ from .serializers import (
     LoginSerializer,
     VerifyOTPSerializer,
     ResendOTPSerializer,
+    ForgotPasswordRequestSerializer,
+    ResetPasswordSerializer,
     UpdateProfileSerializer,
     ChangePasswordSerializer,
     AuthResponseSerializer,
     RegisterPendingResponseSerializer,
+    ResetPasswordVerifyResponseSerializer,
     UserResponseSerializer,
     TokenResponseSerializer,
     AdminUserUpdateSerializer
@@ -52,6 +55,45 @@ resend_otp_schema = extend_schema(
         400: OpenApiResponse(description='Email không hợp lệ hoặc đã xác thực trước đó'),
         429: OpenApiResponse(description='Chưa hết thời gian chờ hoặc vượt giới hạn gửi lại'),
         503: OpenApiResponse(description='Lỗi hệ thống gửi email')
+    }
+)
+
+# Schema Quên mật khẩu - Bước 1: Yêu cầu gửi OTP
+forgot_password_request_schema = extend_schema(
+    tags=['Authentication'],
+    summary='Quên mật khẩu - Gửi mã OTP 6 số về Gmail',
+    description='Gửi mã OTP 6 chữ số (hiệu lực 5 phút) về email để đặt lại mật khẩu. Có cooldown 60 giây và chống dò email.',
+    request=ForgotPasswordRequestSerializer,
+    responses={
+        200: OpenApiResponse(description='Yêu cầu đã được tiếp nhận'),
+        400: OpenApiResponse(description='Định dạng email không hợp lệ'),
+        429: OpenApiResponse(description='Yêu cầu gửi OTP quá nhanh hoặc vượt giới hạn theo giờ'),
+        503: OpenApiResponse(description='Lỗi hệ thống gửi email')
+    }
+)
+
+# Schema Quên mật khẩu - Bước 2: Xác thực OTP
+forgot_password_verify_otp_schema = extend_schema(
+    tags=['Authentication'],
+    summary='Quên mật khẩu - Xác thực mã OTP 6 số',
+    description='Kiểm tra mã OTP đặt lại mật khẩu và trả về reset_token dùng 1 lần (hiệu lực 10 phút).',
+    request=VerifyOTPSerializer,
+    responses={
+        200: OpenApiResponse(description='Xác thực OTP thành công', response=ResetPasswordVerifyResponseSerializer),
+        400: OpenApiResponse(description='Mã OTP không đúng hoặc đã hết hạn'),
+        429: OpenApiResponse(description='Nhập sai mã OTP vượt quá số lần cho phép')
+    }
+)
+
+# Schema Quên mật khẩu - Bước 3: Đặt lại mật khẩu mới
+reset_password_schema = extend_schema(
+    tags=['Authentication'],
+    summary='Quên mật khẩu - Đặt mật khẩu mới',
+    description='Sử dụng reset_token sau khi xác thực OTP để đặt mật khẩu mới và tự động mở khóa tài khoản nếu đang bị khóa tạm thời.',
+    request=ResetPasswordSerializer,
+    responses={
+        200: OpenApiResponse(description='Đặt lại mật khẩu thành công'),
+        400: OpenApiResponse(description='Token không hợp lệ/hết hạn/đã dùng hoặc mật khẩu mới không hợp lệ')
     }
 )
 

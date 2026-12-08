@@ -174,6 +174,56 @@ class ResendOTPSerializer(serializers.Serializer):
         return value.lower().strip()
 
 
+class ForgotPasswordRequestSerializer(serializers.Serializer):
+    """
+    Serializer tiếp nhận yêu cầu gửi mã OTP đặt lại mật khẩu qua Email.
+    """
+    email = serializers.EmailField(
+        required=True,
+        validators=[EmailValidator(message="Định dạng email không hợp lệ.")],
+        help_text="Địa chỉ email đã đăng ký tài khoản"
+    )
+
+    def validate_email(self, value):
+        return value.lower().strip()
+
+
+class ResetPasswordSerializer(serializers.Serializer):
+    """
+    Serializer tiếp nhận reset_token (sau khi xác thực OTP) và mật khẩu mới.
+    """
+    reset_token = serializers.CharField(
+        required=True,
+        write_only=True,
+        help_text="Token đặt lại mật khẩu nhận được sau bước xác thực OTP"
+    )
+    new_password = serializers.CharField(
+        required=True,
+        write_only=True,
+        min_length=8,
+        style={'input_type': 'password'},
+        help_text="Mật khẩu mới tối thiểu 8 ký tự"
+    )
+    confirm_new_password = serializers.CharField(
+        required=True,
+        write_only=True,
+        style={'input_type': 'password'},
+        help_text="Xác nhận lại mật khẩu mới"
+    )
+
+    def validate(self, attrs):
+        new_password = attrs.get('new_password')
+        confirm_new_password = attrs.get('confirm_new_password')
+
+        if new_password != confirm_new_password:
+            raise serializers.ValidationError({
+                "confirm_new_password": "Mật khẩu xác nhận không trùng khớp."
+            })
+
+        validate_password(new_password)
+        return attrs
+
+
 class UpdateProfileSerializer(serializers.ModelSerializer):
     """
     Serializer cập nhật thông tin hồ sơ cá nhân của người dùng hiện tại.
@@ -356,3 +406,12 @@ class RegisterPendingResponseSerializer(serializers.Serializer):
     requires_verification = serializers.BooleanField()
     otp_expires_in = serializers.IntegerField(help_text="Thời hạn mã OTP tính bằng giây")
     resend_cooldown = serializers.IntegerField(help_text="Thời gian chờ gửi lại mã tính bằng giây")
+
+
+class ResetPasswordVerifyResponseSerializer(serializers.Serializer):
+    """
+    Serializer mô tả cấu trúc trả về sau khi xác thực OTP quên mật khẩu thành công.
+    """
+    email = serializers.EmailField()
+    reset_token = serializers.CharField(help_text="Token ký số ngắn hạn dùng 1 lần để đặt mật khẩu mới")
+    expires_in = serializers.IntegerField(help_text="Thời hạn hiệu lực của reset_token tính bằng giây")

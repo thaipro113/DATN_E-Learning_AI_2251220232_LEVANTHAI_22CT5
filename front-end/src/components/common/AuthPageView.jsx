@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { authAPI, saveUserInfoSafely } from '../../services/api';
 import birdStudentImg from '../../assets/Bird_Student.png';
 import OtpVerificationStep from './OtpVerificationStep';
+import ForgotPasswordFlow from './ForgotPasswordFlow';
 
 export default function AuthPageView({ initialMode = 'login', onLoginSuccess, onNavigate }) {
   const [isRegisterMode, setIsRegisterMode] = useState(initialMode === 'register');
@@ -28,14 +29,16 @@ export default function AuthPageView({ initialMode = 'login', onLoginSuccess, on
   const [successMsg, setSuccessMsg] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
-  // OTP verification step state
+  // OTP verification & Forgot Password step states
   const [otpStep, setOtpStep] = useState(null);
+  const [isForgotPasswordMode, setIsForgotPasswordMode] = useState(false);
 
   useEffect(() => {
     setIsRegisterMode(initialMode === 'register');
     setErrorMsg('');
     setSuccessMsg('');
     setOtpStep(null);
+    setIsForgotPasswordMode(false);
   }, [initialMode]);
 
   const handleModeSwitch = (registerMode) => {
@@ -43,6 +46,7 @@ export default function AuthPageView({ initialMode = 'login', onLoginSuccess, on
     setErrorMsg('');
     setSuccessMsg('');
     setOtpStep(null);
+    setIsForgotPasswordMode(false);
     if (onNavigate) {
       onNavigate(registerMode ? 'register' : 'login');
     } else {
@@ -304,7 +308,24 @@ export default function AuthPageView({ initialMode = 'login', onLoginSuccess, on
             </button>
           </div>
 
-          {otpStep ? (
+          {isForgotPasswordMode ? (
+            <ForgotPasswordFlow
+              initialEmail={email}
+              onBackToLogin={() => {
+                setIsForgotPasswordMode(false);
+                setErrorMsg('');
+                setSuccessMsg('');
+              }}
+              onResetSuccess={(recoveredEmail) => {
+                if (recoveredEmail) setEmail(recoveredEmail);
+                setPassword('');
+                setIsForgotPasswordMode(false);
+                setIsRegisterMode(false);
+                setErrorMsg('');
+                setSuccessMsg('Đặt lại mật khẩu thành công! Vui lòng đăng nhập bằng mật khẩu mới.');
+              }}
+            />
+          ) : otpStep ? (
             <OtpVerificationStep
               email={otpStep.email}
               initialExpiresIn={otpStep.expiresIn}
@@ -509,7 +530,14 @@ export default function AuthPageView({ initialMode = 'login', onLoginSuccess, on
                   Mật khẩu {isRegisterMode && '(tối thiểu 8 ký tự)'} <span className="req-star">*</span>
                 </label>
                 {!isRegisterMode && (
-                  <span className="forgot-password-link" onClick={() => alert('Vui lòng liên hệ quản trị viên để cấp lại mật khẩu.')}>
+                  <span
+                    className="forgot-password-link"
+                    onClick={() => {
+                      setErrorMsg('');
+                      setSuccessMsg('');
+                      setIsForgotPasswordMode(true);
+                    }}
+                  >
                     Quên mật khẩu?
                   </span>
                 )}

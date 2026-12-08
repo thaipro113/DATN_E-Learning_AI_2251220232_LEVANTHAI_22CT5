@@ -1199,7 +1199,7 @@ export default function App() {
 
       {/* 10. Floating Quick Contact Stack (Zalo, FB Messenger, Hotline, Scroll Top) - Ẩn hoàn toàn trong Admin */}
       {user?.role !== 'ADMIN' && currentTab !== 'admin_dashboard' && (
-        <FloatingContactWidget onOpenAITutor={() => setIsAITutorModalOpen(true)} />
+        <FloatingContactWidget onOpenAITutor={() => setIsAICoachOpen(true)} />
       )}
 
       {/* 11. Mobile Bottom Navigation Bar */}

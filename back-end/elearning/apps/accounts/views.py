@@ -11,6 +11,8 @@ from .serializers import (
     LoginSerializer,
     VerifyOTPSerializer,
     ResendOTPSerializer,
+    ForgotPasswordRequestSerializer,
+    ResetPasswordSerializer,
     UpdateProfileSerializer,
     ChangePasswordSerializer,
     UserResponseSerializer,
@@ -22,6 +24,9 @@ from .schemas import (
     register_schema,
     verify_otp_schema,
     resend_otp_schema,
+    forgot_password_request_schema,
+    forgot_password_verify_otp_schema,
+    reset_password_schema,
     login_schema,
     token_refresh_schema,
     get_profile_schema,
@@ -138,6 +143,113 @@ class ResendOTPAPIView(APIView):
         return success_response(
             data=otp_meta,
             message="Đã gửi lại mã OTP 6 số mới đến email của bạn.",
+            status_code=status.HTTP_200_OK
+        )
+
+
+class ForgotPasswordRequestAPIView(APIView):
+    """
+    Bước 1 Quên mật khẩu: nhận email và gửi mã OTP 6 số qua Gmail (cũng dùng để gửi lại mã).
+    """
+    permission_classes = [AllowAny]
+
+    @forgot_password_request_schema
+    def post(self, request):
+        serializer = ForgotPasswordRequestSerializer(data=request.data)
+        if not serializer.is_valid():
+            return error_response(
+                message="Địa chỉ email không hợp lệ.",
+                errors=serializer.errors,
+                status_code=status.HTTP_400_BAD_REQUEST
+            )
+
+        try:
+            otp_meta = OTPService.request_password_reset_otp(
+                email=serializer.validated_data['email']
+            )
+        except AuthFlowError as exc:
+            return error_response(
+                message=exc.message,
+                errors=exc.to_errors_payload(),
+                status_code=exc.status_code
+            )
+
+        return success_response(
+            data=otp_meta,
+            message="Nếu địa chỉ email tồn tại trong hệ thống, mã OTP 6 số đặt lại mật khẩu đã được gửi về hộp thư của bạn.",
+            status_code=status.HTTP_200_OK
+        )
+
+
+class ForgotPasswordVerifyOTPAPIView(APIView):
+    """
+    Bước 2 Quên mật khẩu: xác thực mã OTP 6 số và cấp reset_token dùng 1 lần.
+    """
+    permission_classes = [AllowAny]
+
+    @forgot_password_verify_otp_schema
+    def post(self, request):
+        serializer = VerifyOTPSerializer(data=request.data)
+        if not serializer.is_valid():
+            return error_response(
+                message="Mã OTP phải gồm đúng 6 chữ số.",
+                errors={
+                    'error_code': 'INVALID_OTP_FORMAT',
+                    **serializer.errors,
+                },
+                status_code=status.HTTP_400_BAD_REQUEST
+            )
+
+        try:
+            reset_data = OTPService.verify_password_reset_otp(
+                email=serializer.validated_data['email'],
+                otp_code=serializer.validated_data['otp_code'],
+            )
+        except AuthFlowError as exc:
+            return error_response(
+                message=exc.message,
+                errors=exc.to_errors_payload(),
+                status_code=exc.status_code
+            )
+
+        return success_response(
+            data=reset_data,
+            message="Xác thực mã OTP thành công! Vui lòng thiết lập mật khẩu mới.",
+            status_code=status.HTTP_200_OK
+        )
+
+
+class ResetPasswordAPIView(APIView):
+    """
+    Bước 3 Quên mật khẩu: đặt lại mật khẩu mới bằng reset_token hợp lệ.
+    """
+    permission_classes = [AllowAny]
+
+    @reset_password_schema
+    def post(self, request):
+        serializer = ResetPasswordSerializer(data=request.data)
+        if not serializer.is_valid():
+            return error_response(
+                message="Mật khẩu mới không hợp lệ.",
+                errors=serializer.errors,
+                status_code=status.HTTP_400_BAD_REQUEST
+            )
+
+        try:
+            OTPService.reset_password_with_token(
+                reset_token=serializer.validated_data['reset_token'],
+                new_password=serializer.validated_data['new_password'],
+            )
+        except AuthFlowError as exc:
+            return error_response(
+                message=exc.message,
+                errors=exc.to_errors_payload(),
+                status_code=exc.status_code
+            )
+
+        return success_response(
+            data=None,
+            message="Đặt lại mật khẩu thành công! Bạn có thể đăng nhập bằng mật khẩu mới ngay bây giờ.",
             status_code=status.HTTP_200_OK
         )
 

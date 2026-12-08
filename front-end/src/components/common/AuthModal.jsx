@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { authAPI, saveUserInfoSafely } from '../../services/api';
 import OtpVerificationStep from './OtpVerificationStep';
+import ForgotPasswordFlow from './ForgotPasswordFlow';
 
 export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
   const [isRegisterMode, setIsRegisterMode] = useState(false);
@@ -16,6 +17,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
   const [errorMsg, setErrorMsg] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [otpStep, setOtpStep] = useState(null);
+  const [isForgotPasswordMode, setIsForgotPasswordMode] = useState(false);
 
   if (!isOpen) return null;
 
@@ -189,7 +191,7 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderRadius: 'var(--radius-lg)',
-          maxWidth: otpStep ? '460px' : isRegisterMode ? '540px' : '440px',
+          maxWidth: (otpStep || isForgotPasswordMode) ? '460px' : isRegisterMode ? '540px' : '440px',
           width: '100%',
           padding: '26px',
           boxShadow: 'var(--shadow-lg)',
@@ -206,23 +208,41 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
             </div>
             <div>
               <h3 style={{ fontSize: '1.2rem', fontWeight: '800', color: 'var(--text-main)', margin: 0 }}>
-                {otpStep
-                  ? 'Xác Thực OTP 6 Số'
-                  : isRegisterMode
-                    ? 'Đăng Ký Tài Khoản E-Learning'
-                    : 'Đăng Nhập E-Learning AI'}
+                {isForgotPasswordMode
+                  ? 'Khôi Phục Mật Khẩu'
+                  : otpStep
+                    ? 'Xác Thực OTP 6 Số'
+                    : isRegisterMode
+                      ? 'Đăng Ký Tài Khoản E-Learning'
+                      : 'Đăng Nhập E-Learning AI'}
               </h3>
               <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', margin: '2px 0 0' }}>
                 Học tập thông minh theo chuẩn CEFR & Tích hợp Trợ giảng AI
               </p>
             </div>
           </div>
-          <button onClick={() => { setOtpStep(null); onClose(); }} style={{ fontSize: '1.2rem', color: 'var(--text-muted)', cursor: 'pointer' }}>
+          <button onClick={() => { setOtpStep(null); setIsForgotPasswordMode(false); onClose(); }} style={{ fontSize: '1.2rem', color: 'var(--text-muted)', cursor: 'pointer' }}>
             <i className="fa-solid fa-xmark"></i>
           </button>
         </div>
 
-        {otpStep ? (
+        {isForgotPasswordMode ? (
+          <ForgotPasswordFlow
+            initialEmail={email}
+            compact
+            onBackToLogin={() => {
+              setIsForgotPasswordMode(false);
+              setErrorMsg('');
+            }}
+            onResetSuccess={(recoveredEmail) => {
+              if (recoveredEmail) setEmail(recoveredEmail);
+              setPassword('');
+              setIsForgotPasswordMode(false);
+              setIsRegisterMode(false);
+              setErrorMsg('');
+            }}
+          />
+        ) : otpStep ? (
           <OtpVerificationStep
             email={otpStep.email}
             initialExpiresIn={otpStep.expiresIn}
@@ -282,9 +302,20 @@ export default function AuthModal({ isOpen, onClose, onLoginSuccess }) {
 
           <div style={{ display: 'grid', gridTemplateColumns: isRegisterMode ? '1fr 1fr' : '1fr', gap: '10px' }}>
             <div>
-              <label style={{ fontSize: '0.8rem', fontWeight: '700', display: 'block', marginBottom: '4px' }}>
-                Mật khẩu <span style={{ color: '#dc2626' }}>*</span>:
-              </label>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '4px' }}>
+                <label style={{ fontSize: '0.8rem', fontWeight: '700' }}>
+                  Mật khẩu <span style={{ color: '#dc2626' }}>*</span>:
+                </label>
+                {!isRegisterMode && (
+                  <button
+                    type="button"
+                    onClick={() => { setErrorMsg(''); setIsForgotPasswordMode(true); }}
+                    style={{ background: 'none', border: 'none', padding: 0, fontSize: '0.76rem', fontWeight: '700', color: '#0284c7', cursor: 'pointer' }}
+                  >
+                    Quên mật khẩu?
+                  </button>
+                )}
+              </div>
               <input
                 type="password"
                 placeholder={isRegisterMode ? "Tối thiểu 8 ký tự" : "••••••••"}
