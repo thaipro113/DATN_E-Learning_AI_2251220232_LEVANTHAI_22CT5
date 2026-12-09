@@ -3234,6 +3234,35 @@ textarea {
   top: 80px;
 }
 
+.curriculum-chapters-scroll {
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 580px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #94a3b8 transparent;
+}
+
+.curriculum-chapters-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.curriculum-chapters-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.curriculum-chapters-scroll::-webkit-scrollbar-thumb {
+  background-color: #cbd5e1;
+  border-radius: 9999px;
+}
+
+.curriculum-chapters-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: #94a3b8;
+}
+
 /* ==========================================================================
    SITE FOOTER (MODERN & COMPREHENSIVE EDTECH FOOTER)
    ========================================================================== */

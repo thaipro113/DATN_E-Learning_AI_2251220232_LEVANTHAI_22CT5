@@ -82,6 +82,30 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
     }
   };
 
+  const [expandedChapterIds, setExpandedChapterIds] = useState([]);
+
+  // Mở sẵn toàn bộ chương khi tải khóa học và đảm bảo chương đang học luôn được mở
+  useEffect(() => {
+    const chIds = (courseDetail?.chapters || []).map((ch) => ch.id).filter(Boolean);
+    setExpandedChapterIds(chIds);
+  }, [courseDetail?.id]);
+
+  useEffect(() => {
+    if (activeChapter?.id) {
+      setExpandedChapterIds((prev) =>
+        prev.includes(activeChapter.id) ? prev : [...prev, activeChapter.id]
+      );
+    }
+  }, [activeChapter?.id]);
+
+  const toggleChapterExpand = (chapterId) => {
+    setExpandedChapterIds((prev) =>
+      prev.includes(chapterId)
+        ? prev.filter((id) => id !== chapterId)
+        : [...prev, chapterId]
+    );
+  };
+
   // Quản lý Đề thi thực tế từ CSDL (gắn theo Khóa học, Chương học, Bài học)
   const [courseQuizzes, setCourseQuizzes] = useState([]);
   const [studentAttempts, setStudentAttempts] = useState([]);
@@ -1992,281 +2016,6 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
                 )}
               </div>
             )}
-          </div>
-        </div>
-
-        {/* Right Column: Course Curriculum Playlist */}
-        <div className="curriculum-sidebar-box">
-          <div style={{ padding: '18px 20px', borderBottom: '1px solid var(--border-card)', backgroundColor: 'var(--bg-subtle)' }}>
-            <span style={{ fontSize: '0.72rem', fontWeight: '800', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-              MỤC LỤC GIÁO TRÌNH
-            </span>
-            <h4 style={{ fontSize: '1rem', fontWeight: '800', color: 'var(--text-main)', margin: '4px 0 8px' }}>
-              {courseDetail?.title || 'Khóa học tiếng Anh'}
-            </h4>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <div style={{ flex: 1, height: '8px', backgroundColor: 'var(--bg-muted)', borderRadius: '9999px', overflow: 'hidden' }}>
-                <div style={{ width: `${progressPercent}%`, height: '100%', backgroundColor: '#10b981', transition: 'width 0.3s ease' }}></div>
-              </div>
-              <span style={{ fontSize: '0.75rem', fontWeight: '800', color: '#059669' }}>
-                {completedLessonIds.length}/{allLessons.length} bài ({progressPercent}%)
-              </span>
-            </div>
-
-            {/* Giảng viên phụ trách khóa học */}
-            {courseTeacher && (
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '10px',
-                  marginTop: '12px',
-                  paddingTop: '10px',
-                  borderTop: '1px dashed var(--border-color)',
-                }}
-              >
-                <img
-                  src={courseTeacher.avatar}
-                  alt={courseTeacher.name}
-                  style={{
-                    width: '36px',
-                    height: '36px',
-                    borderRadius: '50%',
-                    objectFit: 'cover',
-                    border: '2px solid #0284c7',
-                  }}
-                  onError={(e) => {
-                    e.target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(courseTeacher.name)}&background=0284c7&color=fff&bold=true`;
-                  }}
-                />
-                <div style={{ minWidth: 0, flex: 1, lineHeight: 1.25 }}>
-                  <span style={{ fontSize: '0.66rem', fontWeight: '700', color: '#0284c7', textTransform: 'uppercase', display: 'block' }}>
-                    Giảng viên phụ trách
-                  </span>
-                  <span style={{ fontSize: '0.88rem', fontWeight: '800', color: 'var(--text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
-                    {courseTeacher.name}
-                  </span>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '580px', overflowY: 'auto' }}>
-            {(courseDetail?.chapters || []).map((ch, cIdx) => (
-              <div key={ch.id || cIdx} style={{ borderRadius: '8px', overflow: 'hidden', border: '1px solid var(--border-color)' }}>
-                <div
-                  onClick={() => setActiveChapter(ch)}
-                  style={{
-                    padding: '10px 14px',
-                    backgroundColor: activeChapter?.id === ch.id ? '#e0f2fe' : 'var(--bg-subtle)',
-                    fontWeight: '800',
-                    fontSize: '0.84rem',
-                    color: activeChapter?.id === ch.id ? '#0284c7' : 'var(--text-main)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <span>{ch.title}</span>
-                  <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{ch.lessons?.length || 0} bài</span>
-                </div>
-
-                <div style={{ display: 'flex', flexDirection: 'column' }}>
-                  {(ch.lessons || []).map((les, lIdx) => {
-                    const isActive = activeLesson?.id === les.id;
-                    const isCompleted = completedLessonIds.includes(les.id);
-                    const lessonQList = getLessonQuizzes(les.id);
-
-                    return (
-                      <div key={les.id || lIdx}>
-                        <div
-                          onClick={() => handleSelectLesson(les, ch)}
-                          style={{
-                            padding: '11px 14px',
-                            borderTop: '1px solid var(--border-color)',
-                            backgroundColor: isActive ? '#f0f9ff' : 'var(--bg-surface)',
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            transition: 'background 0.15s ease',
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                            <i
-                              className={isCompleted ? "fa-solid fa-circle-check" : (isActive ? "fa-regular fa-circle-play" : "fa-regular fa-circle")}
-                              style={{ color: isCompleted ? '#059669' : (isActive ? '#0284c7' : 'var(--text-light)'), fontSize: '0.95rem' }}
-                            ></i>
-                            <span style={{ fontSize: '0.84rem', fontWeight: isActive ? '700' : '500', color: isActive ? '#0284c7' : 'var(--text-main)' }}>
-                              {les.title}
-                            </span>
-                          </div>
-                          <span style={{ fontSize: '0.72rem', color: 'var(--text-light)' }}>
-                            {les.duration_minutes || 15}m
-                          </span>
-                        </div>
-
-                        {/* Đề thi trực tiếp gắn với bài học này */}
-                        {lessonQList.map((q) => {
-                          const attempt = getQuizBestAttempt(q.id);
-                          const scorePct = attempt ? Number(attempt.percentage ?? Math.round((attempt.score / attempt.max_score) * 100)) : null;
-                          const isPassed = attempt?.is_passed ?? (scorePct != null && scorePct >= (q.passing_score || 70));
-
-                          return (
-                            <div
-                              key={q.id}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleOpenQuiz(q);
-                              }}
-                              style={{
-                                padding: '7px 14px 7px 38px',
-                                backgroundColor: '#f8fafc',
-                                borderTop: '1px dashed var(--border-color)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'space-between',
-                                cursor: 'pointer',
-                                fontSize: '0.78rem',
-                              }}
-                              title={`Làm bài tập: ${q.title}`}
-                            >
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#6d28d9', fontWeight: '600', minWidth: 0, flex: 1, marginRight: '8px' }}>
-                                <i className="fa-solid fa-pen-to-square" style={{ flexShrink: 0 }}></i>
-                                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                  Đề thi: {q.title}
-                                </span>
-                              </div>
-                              <span
-                                style={{
-                                  fontSize: '0.7rem',
-                                  padding: '2px 6px',
-                                  borderRadius: '4px',
-                                  backgroundColor: attempt ? (isPassed ? '#dcfce7' : '#fee2e2') : '#ede9fe',
-                                  color: attempt ? (isPassed ? '#15803d' : '#b91c1c') : '#6d28d9',
-                                  fontWeight: '700',
-                                  flexShrink: 0,
-                                }}
-                              >
-                                {attempt ? `${scorePct}%` : 'Làm bài'}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    );
-                  })}
-
-                  {/* Đề kiểm tra đánh giá theo chương */}
-                  {getChapterQuizzes(ch.id).map((cq) => {
-                    const attempt = getQuizBestAttempt(cq.id);
-                    const scorePct = attempt ? Number(attempt.percentage ?? Math.round((attempt.score / attempt.max_score) * 100)) : null;
-                    const isPassed = attempt?.is_passed ?? (scorePct != null && scorePct >= (cq.passing_score || 70));
-
-                    return (
-                      <div
-                        key={cq.id}
-                        onClick={() => handleOpenQuiz(cq)}
-                        style={{
-                          padding: '10px 14px',
-                          borderTop: '1px solid var(--border-color)',
-                          backgroundColor: '#faf5ff',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          cursor: 'pointer',
-                          gap: '8px',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
-                          <i className="fa-solid fa-layer-group" style={{ color: '#7c3aed', flexShrink: 0 }}></i>
-                          <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: '0.8rem', fontWeight: '800', color: '#6d28d9', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                              Kiểm tra chương: {cq.title}
-                            </div>
-                            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-                              {cq.total_questions || 5} câu · {cq.time_limit_minutes || 15} phút
-                            </div>
-                          </div>
-                        </div>
-                        <button
-                          className="btn-primary"
-                          style={{
-                            padding: '4px 10px',
-                            fontSize: '0.75rem',
-                            backgroundColor: attempt ? (isPassed ? '#059669' : '#0284c7') : '#7c3aed',
-                            flexShrink: 0,
-                            fontWeight: '700',
-                          }}
-                        >
-                          {attempt ? `${scorePct}% (Làm lại)` : 'Làm bài'}
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
-
-            {/* Đề thi tổng kết toàn khóa học: CHỈ HIỂN THỊ KHI ĐÃ HỌC HẾT CÁC CHƯƠNG VÀ BÀI TẬP */}
-            {getGeneralCourseQuizzes().length > 0 && isEligibleForFinalExam && (
-              <div style={{ marginTop: '8px', padding: '12px', backgroundColor: '#f0fdf4', borderRadius: '8px', border: '1px solid #bbf7d0' }}>
-                <div style={{ fontSize: '0.82rem', fontWeight: '800', color: '#166534', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <i className="fa-solid fa-award"></i>
-                  <span>ĐỀ THI TỔNG KẾT KHÓA HỌC</span>
-                </div>
-                {getGeneralCourseQuizzes().map((gq) => {
-                  const attempt = getQuizBestAttempt(gq.id);
-                  const scorePct = attempt ? Number(attempt.percentage ?? Math.round((attempt.score / attempt.max_score) * 100)) : null;
-                  const isPassed = attempt?.is_passed ?? (scorePct != null && scorePct >= (gq.passing_score || 70));
-
-                  return (
-                    <div
-                      key={gq.id}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        padding: '8px 10px',
-                        backgroundColor: '#ffffff',
-                        borderRadius: '6px',
-                        border: '1px solid #86efac',
-                        marginTop: '6px',
-                        gap: '8px',
-                      }}
-                    >
-                      <div style={{ minWidth: 0, flex: 1 }}>
-                        <div style={{ fontSize: '0.8rem', fontWeight: '700', color: '#14532d', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          {gq.title}
-                        </div>
-                        <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
-                          {gq.total_questions || 10} câu · {gq.time_limit_minutes || 30} phút
-                        </div>
-                      </div>
-                      <button
-                        className="btn-primary"
-                        onClick={() => handleOpenQuiz(gq)}
-                        style={{
-                          padding: '5px 12px',
-                          fontSize: '0.75rem',
-                          backgroundColor: '#16a34a',
-                          flexShrink: 0,
-                          fontWeight: '700',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                        }}
-                      >
-                        <i className={`fa-solid ${attempt ? 'fa-rotate-left' : 'fa-play'}`}></i>
-                        <span>{attempt ? `${scorePct}% (Thi lại)` : 'Thi ngay'}</span>
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
             {activeTab === 'reviews' && (
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap', gap: '10px' }}>
@@ -2483,6 +2232,304 @@ export default function MyLearningView({ user, currentCourse, onSelectCourseToLe
                     </div>
                   )}
                 </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Right Column: Course Curriculum Playlist */}
+        <div className="curriculum-sidebar-box">
+          <div style={{ padding: '18px 20px', borderBottom: '1px solid var(--border-card)', backgroundColor: 'var(--bg-subtle)' }}>
+            <span style={{ fontSize: '0.72rem', fontWeight: '800', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+              MỤC LỤC GIÁO TRÌNH
+            </span>
+            <h4 style={{ fontSize: '1rem', fontWeight: '800', color: 'var(--text-main)', margin: '4px 0 8px' }}>
+              {courseDetail?.title || 'Khóa học tiếng Anh'}
+            </h4>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div style={{ flex: 1, height: '8px', backgroundColor: 'var(--bg-muted)', borderRadius: '9999px', overflow: 'hidden' }}>
+                <div style={{ width: `${progressPercent}%`, height: '100%', backgroundColor: '#10b981', transition: 'width 0.3s ease' }}></div>
+              </div>
+              <span style={{ fontSize: '0.75rem', fontWeight: '800', color: '#059669' }}>
+                {completedLessonIds.length}/{allLessons.length} bài ({progressPercent}%)
+              </span>
+            </div>
+
+            {/* Giảng viên phụ trách khóa học */}
+            {courseTeacher && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  marginTop: '12px',
+                  paddingTop: '10px',
+                  borderTop: '1px dashed var(--border-color)',
+                }}
+              >
+                <img
+                  src={courseTeacher.avatar}
+                  alt={courseTeacher.name}
+                  style={{
+                    width: '36px',
+                    height: '36px',
+                    borderRadius: '50%',
+                    objectFit: 'cover',
+                    border: '2px solid #0284c7',
+                  }}
+                  onError={(e) => {
+                    e.target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(courseTeacher.name)}&background=0284c7&color=fff&bold=true`;
+                  }}
+                />
+                <div style={{ minWidth: 0, flex: 1, lineHeight: 1.25 }}>
+                  <span style={{ fontSize: '0.66rem', fontWeight: '700', color: '#0284c7', textTransform: 'uppercase', display: 'block' }}>
+                    Giảng viên phụ trách
+                  </span>
+                  <span style={{ fontSize: '0.88rem', fontWeight: '800', color: 'var(--text-main)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
+                    {courseTeacher.name}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="curriculum-chapters-scroll">
+            {(courseDetail?.chapters || []).map((ch, cIdx) => {
+              const isExpanded = expandedChapterIds.includes(ch.id);
+              return (
+              <div
+                key={ch.id || cIdx}
+                style={{
+                  borderRadius: '8px',
+                  overflow: 'hidden',
+                  border: '1px solid var(--border-color)',
+                  flexShrink: 0,
+                  backgroundColor: 'var(--bg-surface)',
+                }}
+              >
+                <div
+                  onClick={() => {
+                    setActiveChapter(ch);
+                    toggleChapterExpand(ch.id);
+                  }}
+                  style={{
+                    padding: '10px 14px',
+                    backgroundColor: activeChapter?.id === ch.id ? '#e0f2fe' : 'var(--bg-subtle)',
+                    fontWeight: '800',
+                    fontSize: '0.84rem',
+                    color: activeChapter?.id === ch.id ? '#0284c7' : 'var(--text-main)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                  }}
+                  title={isExpanded ? 'Thu gọn chương' : 'Kéo xuống xem nội dung chương'}
+                >
+                  <span style={{ lineHeight: 1.35, flex: 1 }}>{ch.title}</span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '0.72rem', color: 'var(--text-muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                    <span>{ch.lessons?.length || 0} bài</span>
+                    <i className={`fa-solid ${isExpanded ? 'fa-chevron-up' : 'fa-chevron-down'}`} style={{ fontSize: '0.7rem' }}></i>
+                  </span>
+                </div>
+
+                {isExpanded && (
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  {(ch.lessons || []).map((les, lIdx) => {
+                    const isActive = activeLesson?.id === les.id;
+                    const isCompleted = completedLessonIds.includes(les.id);
+                    const lessonQList = getLessonQuizzes(les.id);
+
+                    return (
+                      <div key={les.id || lIdx}>
+                        <div
+                          onClick={() => handleSelectLesson(les, ch)}
+                          style={{
+                            padding: '11px 14px',
+                            borderTop: '1px solid var(--border-color)',
+                            backgroundColor: isActive ? '#f0f9ff' : 'var(--bg-surface)',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '8px',
+                            transition: 'background 0.15s ease',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
+                            <i
+                              className={isCompleted ? "fa-solid fa-circle-check" : (isActive ? "fa-regular fa-circle-play" : "fa-regular fa-circle")}
+                              style={{ color: isCompleted ? '#059669' : (isActive ? '#0284c7' : 'var(--text-light)'), fontSize: '0.95rem', flexShrink: 0 }}
+                            ></i>
+                            <span style={{ fontSize: '0.84rem', fontWeight: isActive ? '700' : '500', color: isActive ? '#0284c7' : 'var(--text-main)', lineHeight: 1.35 }}>
+                              {les.title}
+                            </span>
+                          </div>
+                          <span style={{ fontSize: '0.72rem', color: 'var(--text-light)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                            {les.duration_minutes || 15}m
+                          </span>
+                        </div>
+
+                        {/* Đề thi trực tiếp gắn với bài học này */}
+                        {lessonQList.map((q) => {
+                          const attempt = getQuizBestAttempt(q.id);
+                          const scorePct = attempt ? Number(attempt.percentage ?? Math.round((attempt.score / attempt.max_score) * 100)) : null;
+                          const isPassed = attempt?.is_passed ?? (scorePct != null && scorePct >= (q.passing_score || 70));
+
+                          return (
+                            <div
+                              key={q.id}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenQuiz(q);
+                              }}
+                              style={{
+                                padding: '7px 14px 7px 38px',
+                                backgroundColor: '#f8fafc',
+                                borderTop: '1px dashed var(--border-color)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                cursor: 'pointer',
+                                fontSize: '0.78rem',
+                              }}
+                              title={`Làm bài tập: ${q.title}`}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: '#6d28d9', fontWeight: '600', minWidth: 0, flex: 1, marginRight: '8px' }}>
+                                <i className="fa-solid fa-pen-to-square" style={{ flexShrink: 0 }}></i>
+                                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                  Đề thi: {q.title}
+                                </span>
+                              </div>
+                              <span
+                                style={{
+                                  fontSize: '0.7rem',
+                                  padding: '2px 6px',
+                                  borderRadius: '4px',
+                                  backgroundColor: attempt ? (isPassed ? '#dcfce7' : '#fee2e2') : '#ede9fe',
+                                  color: attempt ? (isPassed ? '#15803d' : '#b91c1c') : '#6d28d9',
+                                  fontWeight: '700',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                {attempt ? `${scorePct}%` : 'Làm bài'}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+
+                  {/* Đề kiểm tra đánh giá theo chương */}
+                  {getChapterQuizzes(ch.id).map((cq) => {
+                    const attempt = getQuizBestAttempt(cq.id);
+                    const scorePct = attempt ? Number(attempt.percentage ?? Math.round((attempt.score / attempt.max_score) * 100)) : null;
+                    const isPassed = attempt?.is_passed ?? (scorePct != null && scorePct >= (cq.passing_score || 70));
+
+                    return (
+                      <div
+                        key={cq.id}
+                        onClick={() => handleOpenQuiz(cq)}
+                        style={{
+                          padding: '10px 14px',
+                          borderTop: '1px solid var(--border-color)',
+                          backgroundColor: '#faf5ff',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          cursor: 'pointer',
+                          gap: '8px',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0, flex: 1 }}>
+                          <i className="fa-solid fa-layer-group" style={{ color: '#7c3aed', flexShrink: 0 }}></i>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: '0.8rem', fontWeight: '800', color: '#6d28d9', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                              Kiểm tra chương: {cq.title}
+                            </div>
+                            <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                              {cq.total_questions || 5} câu · {cq.time_limit_minutes || 15} phút
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          className="btn-primary"
+                          style={{
+                            padding: '4px 10px',
+                            fontSize: '0.75rem',
+                            backgroundColor: attempt ? (isPassed ? '#059669' : '#0284c7') : '#7c3aed',
+                            flexShrink: 0,
+                            fontWeight: '700',
+                          }}
+                        >
+                          {attempt ? `${scorePct}% (Làm lại)` : 'Làm bài'}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+                )}
+              </div>
+              );
+            })}
+
+            {/* Đề thi tổng kết toàn khóa học: CHỈ HIỂN THỊ KHI ĐÃ HỌC HẾT CÁC CHƯƠNG VÀ BÀI TẬP */}
+            {getGeneralCourseQuizzes().length > 0 && isEligibleForFinalExam && (
+              <div style={{ marginTop: '4px', padding: '12px', backgroundColor: '#f0fdf4', borderRadius: '8px', border: '1px solid #bbf7d0', flexShrink: 0 }}>
+                <div style={{ fontSize: '0.82rem', fontWeight: '800', color: '#166534', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <i className="fa-solid fa-award"></i>
+                  <span>ĐỀ THI TỔNG KẾT KHÓA HỌC</span>
+                </div>
+                {getGeneralCourseQuizzes().map((gq) => {
+                  const attempt = getQuizBestAttempt(gq.id);
+                  const scorePct = attempt ? Number(attempt.percentage ?? Math.round((attempt.score / attempt.max_score) * 100)) : null;
+                  const isPassed = attempt?.is_passed ?? (scorePct != null && scorePct >= (gq.passing_score || 70));
+
+                  return (
+                    <div
+                      key={gq.id}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '8px 10px',
+                        backgroundColor: '#ffffff',
+                        borderRadius: '6px',
+                        border: '1px solid #86efac',
+                        marginTop: '6px',
+                        gap: '8px',
+                      }}
+                    >
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontSize: '0.8rem', fontWeight: '700', color: '#14532d', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {gq.title}
+                        </div>
+                        <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>
+                          {gq.total_questions || 10} câu · {gq.time_limit_minutes || 30} phút
+                        </div>
+                      </div>
+                      <button
+                        className="btn-primary"
+                        onClick={() => handleOpenQuiz(gq)}
+                        style={{
+                          padding: '5px 12px',
+                          fontSize: '0.75rem',
+                          backgroundColor: '#16a34a',
+                          flexShrink: 0,
+                          fontWeight: '700',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                        }}
+                      >
+                        <i className={`fa-solid ${attempt ? 'fa-rotate-left' : 'fa-play'}`}></i>
+                        <span>{attempt ? `${scorePct}% (Thi lại)` : 'Thi ngay'}</span>
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

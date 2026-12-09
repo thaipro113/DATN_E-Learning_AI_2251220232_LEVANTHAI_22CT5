@@ -31,7 +31,25 @@ export default function QuizExamView({ onOpenAuthModal, isLoggedIn, user = null,
   useEffect(() => {
     if (toastMsg) {
       const timer = setTimeout(() => setToastMsg(null), 3500);
-      return () => clearTimeout(timer);
+      // Lọc danh sách đề thi trắc nghiệm khả dụng với người dùng (loại bỏ mini-game Ghép thẻ và kiểm tra quyền khóa học)
+  const accessibleQuizzes = quizzes.filter((q) => {
+    const isWordScramble =
+      (q.title && (q.title.includes('[Ghép thẻ]') || q.title.includes('Sắp xếp từ'))) ||
+      (q.description && q.description.includes('[WORD_SCRAMBLE]'));
+    if (isWordScramble) return false;
+
+    const isLinkedToCourse = Boolean(q.course || q.course_id || q.course_title);
+    if (isLinkedToCourse) {
+      if (!isLoggedIn) return false;
+      if (user?.role !== 'ADMIN' && user?.role !== 'TEACHER') {
+        const enrolled = isCourseEnrolled({ id: q.course || q.course_id, title: q.course_title }, myCourses);
+        if (!enrolled) return false;
+      }
+    }
+    return true;
+  });
+
+  return () => clearTimeout(timer);
     }
   }, [toastMsg]);
 
@@ -39,20 +57,37 @@ export default function QuizExamView({ onOpenAuthModal, isLoggedIn, user = null,
     setCurrentPage(1);
   }, [activeTab, selectedQuizType, searchQuery]);
 
-  // Nạp danh sách đề thi và lịch sử làm bài
+  // Nạp danh sách đề thi (toàn bộ các trang) và lịch sử làm bài
   const fetchQuizzesAndHistory = async () => {
     setIsLoading(true);
     try {
-      const [quizzesRes, attemptsRes] = await Promise.allSettled([
-        assessmentAPI.getQuizzes(),
+      const [firstQuizRes, attemptsRes] = await Promise.allSettled([
+        assessmentAPI.getQuizzes({ page: 1, page_size: 100 }),
         isLoggedIn ? assessmentAPI.getMyAttempts() : Promise.resolve({ data: [] }),
       ]);
 
-      if (quizzesRes.status === 'fulfilled' && quizzesRes.value.data) {
-        const list = quizzesRes.value.data.results || quizzesRes.value.data.data?.results || quizzesRes.value.data.data || quizzesRes.value.data || [];
-        if (Array.isArray(list)) {
-          setQuizzes(list);
+      if (firstQuizRes.status === 'fulfilled' && firstQuizRes.value.data) {
+        const firstPayload = firstQuizRes.value.data;
+        let allQuizzes = firstPayload.results || firstPayload.data?.results || firstPayload.data || firstPayload || [];
+        if (!Array.isArray(allQuizzes)) allQuizzes = [];
+
+        const totalPages = Number(firstPayload.total_pages || 1);
+        if (totalPages > 1) {
+          const restRequests = [];
+          for (let page = 2; page <= totalPages; page++) {
+            restRequests.push(assessmentAPI.getQuizzes({ page, page_size: 100 }));
+          }
+          const restResponses = await Promise.allSettled(restRequests);
+          restResponses.forEach((res) => {
+            if (res.status === 'fulfilled' && res.value.data) {
+              const pList = res.value.data.results || res.value.data.data?.results || res.value.data.data || [];
+              if (Array.isArray(pList)) {
+                allQuizzes = [...allQuizzes, ...pList];
+              }
+            }
+          });
         }
+        setQuizzes(allQuizzes);
       }
 
       if (attemptsRes.status === 'fulfilled' && attemptsRes.value.data) {
@@ -87,7 +122,25 @@ export default function QuizExamView({ onOpenAuthModal, isLoggedIn, user = null,
         return prev - 1;
       });
     }, 1000);
-    return () => clearInterval(interval);
+    // Lọc danh sách đề thi trắc nghiệm khả dụng với người dùng (loại bỏ mini-game Ghép thẻ và kiểm tra quyền khóa học)
+  const accessibleQuizzes = quizzes.filter((q) => {
+    const isWordScramble =
+      (q.title && (q.title.includes('[Ghép thẻ]') || q.title.includes('Sắp xếp từ'))) ||
+      (q.description && q.description.includes('[WORD_SCRAMBLE]'));
+    if (isWordScramble) return false;
+
+    const isLinkedToCourse = Boolean(q.course || q.course_id || q.course_title);
+    if (isLinkedToCourse) {
+      if (!isLoggedIn) return false;
+      if (user?.role !== 'ADMIN' && user?.role !== 'TEACHER') {
+        const enrolled = isCourseEnrolled({ id: q.course || q.course_id, title: q.course_title }, myCourses);
+        if (!enrolled) return false;
+      }
+    }
+    return true;
+  });
+
+  return () => clearInterval(interval);
   }, [selectedQuiz, examResult]);
 
   const formatTime = (secs) => {
@@ -323,7 +376,25 @@ export default function QuizExamView({ onOpenAuthModal, isLoggedIn, user = null,
     const unansweredCount = answersList.filter((a) => !a.selected_option && !a.selected_option_content).length;
     const wrongCount = answersList.length - correctAnswersCount - unansweredCount;
 
-    return (
+    // Lọc danh sách đề thi trắc nghiệm khả dụng với người dùng (loại bỏ mini-game Ghép thẻ và kiểm tra quyền khóa học)
+  const accessibleQuizzes = quizzes.filter((q) => {
+    const isWordScramble =
+      (q.title && (q.title.includes('[Ghép thẻ]') || q.title.includes('Sắp xếp từ'))) ||
+      (q.description && q.description.includes('[WORD_SCRAMBLE]'));
+    if (isWordScramble) return false;
+
+    const isLinkedToCourse = Boolean(q.course || q.course_id || q.course_title);
+    if (isLinkedToCourse) {
+      if (!isLoggedIn) return false;
+      if (user?.role !== 'ADMIN' && user?.role !== 'TEACHER') {
+        const enrolled = isCourseEnrolled({ id: q.course || q.course_id, title: q.course_title }, myCourses);
+        if (!enrolled) return false;
+      }
+    }
+    return true;
+  });
+
+  return (
       <div style={{ maxWidth: '1000px', margin: '0 auto', paddingBottom: '40px' }}>
         {/* Top Back Navigation Bar */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '20px' }}>
@@ -476,7 +547,25 @@ export default function QuizExamView({ onOpenAuthModal, isLoggedIn, user = null,
                 cardBorder = '#fca5a5';
               }
 
-              return (
+              // Lọc danh sách đề thi trắc nghiệm khả dụng với người dùng (loại bỏ mini-game Ghép thẻ và kiểm tra quyền khóa học)
+  const accessibleQuizzes = quizzes.filter((q) => {
+    const isWordScramble =
+      (q.title && (q.title.includes('[Ghép thẻ]') || q.title.includes('Sắp xếp từ'))) ||
+      (q.description && q.description.includes('[WORD_SCRAMBLE]'));
+    if (isWordScramble) return false;
+
+    const isLinkedToCourse = Boolean(q.course || q.course_id || q.course_title);
+    if (isLinkedToCourse) {
+      if (!isLoggedIn) return false;
+      if (user?.role !== 'ADMIN' && user?.role !== 'TEACHER') {
+        const enrolled = isCourseEnrolled({ id: q.course || q.course_id, title: q.course_title }, myCourses);
+        if (!enrolled) return false;
+      }
+    }
+    return true;
+  });
+
+  return (
                 <div
                   key={ans.id || idx}
                   style={{
@@ -539,7 +628,25 @@ export default function QuizExamView({ onOpenAuthModal, isLoggedIn, user = null,
                         rowBg = '#fef2f2';
                       }
 
-                      return (
+                      // Lọc danh sách đề thi trắc nghiệm khả dụng với người dùng (loại bỏ mini-game Ghép thẻ và kiểm tra quyền khóa học)
+  const accessibleQuizzes = quizzes.filter((q) => {
+    const isWordScramble =
+      (q.title && (q.title.includes('[Ghép thẻ]') || q.title.includes('Sắp xếp từ'))) ||
+      (q.description && q.description.includes('[WORD_SCRAMBLE]'));
+    if (isWordScramble) return false;
+
+    const isLinkedToCourse = Boolean(q.course || q.course_id || q.course_title);
+    if (isLinkedToCourse) {
+      if (!isLoggedIn) return false;
+      if (user?.role !== 'ADMIN' && user?.role !== 'TEACHER') {
+        const enrolled = isCourseEnrolled({ id: q.course || q.course_id, title: q.course_title }, myCourses);
+        if (!enrolled) return false;
+      }
+    }
+    return true;
+  });
+
+  return (
                         <div
                           key={opt.id || oIdx}
                           style={{
@@ -627,6 +734,24 @@ export default function QuizExamView({ onOpenAuthModal, isLoggedIn, user = null,
     );
   }
 
+  // Lọc danh sách đề thi trắc nghiệm khả dụng với người dùng (loại bỏ mini-game Ghép thẻ và kiểm tra quyền khóa học)
+  const accessibleQuizzes = quizzes.filter((q) => {
+    const isWordScramble =
+      (q.title && (q.title.includes('[Ghép thẻ]') || q.title.includes('Sắp xếp từ'))) ||
+      (q.description && q.description.includes('[WORD_SCRAMBLE]'));
+    if (isWordScramble) return false;
+
+    const isLinkedToCourse = Boolean(q.course || q.course_id || q.course_title);
+    if (isLinkedToCourse) {
+      if (!isLoggedIn) return false;
+      if (user?.role !== 'ADMIN' && user?.role !== 'TEACHER') {
+        const enrolled = isCourseEnrolled({ id: q.course || q.course_id, title: q.course_title }, myCourses);
+        if (!enrolled) return false;
+      }
+    }
+    return true;
+  });
+
   return (
     <div>
       {/* Header */}
@@ -661,7 +786,7 @@ export default function QuizExamView({ onOpenAuthModal, isLoggedIn, user = null,
             }}
           >
             <i className="fa-solid fa-list-check" style={{ marginRight: '6px' }}></i>
-            <span>Danh sách Đề thi ({quizzes.length})</span>
+            <span>Danh sách Đề thi ({accessibleQuizzes.length})</span>
           </button>
 
           {isLoggedIn && (
@@ -851,7 +976,25 @@ export default function QuizExamView({ onOpenAuthModal, isLoggedIn, user = null,
                     borderColor = '#16a34a';
                   }
 
-                  return (
+                  // Lọc danh sách đề thi trắc nghiệm khả dụng với người dùng (loại bỏ mini-game Ghép thẻ và kiểm tra quyền khóa học)
+  const accessibleQuizzes = quizzes.filter((q) => {
+    const isWordScramble =
+      (q.title && (q.title.includes('[Ghép thẻ]') || q.title.includes('Sắp xếp từ'))) ||
+      (q.description && q.description.includes('[WORD_SCRAMBLE]'));
+    if (isWordScramble) return false;
+
+    const isLinkedToCourse = Boolean(q.course || q.course_id || q.course_title);
+    if (isLinkedToCourse) {
+      if (!isLoggedIn) return false;
+      if (user?.role !== 'ADMIN' && user?.role !== 'TEACHER') {
+        const enrolled = isCourseEnrolled({ id: q.course || q.course_id, title: q.course_title }, myCourses);
+        if (!enrolled) return false;
+      }
+    }
+    return true;
+  });
+
+  return (
                     <button
                       key={q.id || qIdx}
                       type="button"
@@ -967,7 +1110,25 @@ export default function QuizExamView({ onOpenAuthModal, isLoggedIn, user = null,
                         bgColor = '#f0f9ff';
                       }
 
-                      return (
+                      // Lọc danh sách đề thi trắc nghiệm khả dụng với người dùng (loại bỏ mini-game Ghép thẻ và kiểm tra quyền khóa học)
+  const accessibleQuizzes = quizzes.filter((q) => {
+    const isWordScramble =
+      (q.title && (q.title.includes('[Ghép thẻ]') || q.title.includes('Sắp xếp từ'))) ||
+      (q.description && q.description.includes('[WORD_SCRAMBLE]'));
+    if (isWordScramble) return false;
+
+    const isLinkedToCourse = Boolean(q.course || q.course_id || q.course_title);
+    if (isLinkedToCourse) {
+      if (!isLoggedIn) return false;
+      if (user?.role !== 'ADMIN' && user?.role !== 'TEACHER') {
+        const enrolled = isCourseEnrolled({ id: q.course || q.course_id, title: q.course_title }, myCourses);
+        if (!enrolled) return false;
+      }
+    }
+    return true;
+  });
+
+  return (
                         <div
                           key={opt.id || oIdx}
                           onClick={() => handleSelectOption(currentQuestion.id, opt.id || opt.content)}
@@ -1190,7 +1351,7 @@ export default function QuizExamView({ onOpenAuthModal, isLoggedIn, user = null,
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', marginBottom: '20px', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               {[
-                { id: 'ALL', label: `Tất cả (${quizzes.length})` },
+                { id: 'ALL', label: `Tất cả (${accessibleQuizzes.length})` },
                 { id: 'PLACEMENT', label: `Đánh giá đầu vào` },
                 { id: 'PRACTICE', label: `Luyện tập` },
                 { id: 'FINAL', label: `Cuối khóa` },
@@ -1237,18 +1398,7 @@ export default function QuizExamView({ onOpenAuthModal, isLoggedIn, user = null,
           </div>
 
           {(() => {
-            const filteredQuizzes = quizzes.filter((q) => {
-              // Yêu cầu 1: Những đề thuộc về một khóa học thì chỉ người đã đăng ký khóa học đó mới thấy.
-              // Đề tự do không thuộc khóa học nào thì hiển thị công khai với mọi người.
-              const isLinkedToCourse = Boolean(q.course || q.course_id || q.course_title);
-              if (isLinkedToCourse) {
-                if (!isLoggedIn) return false;
-                if (user?.role !== 'ADMIN' && user?.role !== 'TEACHER') {
-                  const enrolled = isCourseEnrolled({ id: q.course || q.course_id, title: q.course_title }, myCourses);
-                  if (!enrolled) return false;
-                }
-              }
-
+            const filteredQuizzes = accessibleQuizzes.filter((q) => {
               // Lọc theo Quiz Type
               if (selectedQuizType !== 'ALL') {
                 if (selectedQuizType === 'PRACTICE' && q.quiz_type && q.quiz_type !== 'PRACTICE') return false;
@@ -1269,7 +1419,25 @@ export default function QuizExamView({ onOpenAuthModal, isLoggedIn, user = null,
             const paginatedQuizzes = filteredQuizzes.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
 
             if (isLoading) {
-              return (
+              // Lọc danh sách đề thi trắc nghiệm khả dụng với người dùng (loại bỏ mini-game Ghép thẻ và kiểm tra quyền khóa học)
+  const accessibleQuizzes = quizzes.filter((q) => {
+    const isWordScramble =
+      (q.title && (q.title.includes('[Ghép thẻ]') || q.title.includes('Sắp xếp từ'))) ||
+      (q.description && q.description.includes('[WORD_SCRAMBLE]'));
+    if (isWordScramble) return false;
+
+    const isLinkedToCourse = Boolean(q.course || q.course_id || q.course_title);
+    if (isLinkedToCourse) {
+      if (!isLoggedIn) return false;
+      if (user?.role !== 'ADMIN' && user?.role !== 'TEACHER') {
+        const enrolled = isCourseEnrolled({ id: q.course || q.course_id, title: q.course_title }, myCourses);
+        if (!enrolled) return false;
+      }
+    }
+    return true;
+  });
+
+  return (
                 <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
                   <i className="fa-solid fa-circle-notch fa-spin fa-2x"></i>
                   <p style={{ marginTop: '10px', fontSize: '0.9rem' }}>Đang nạp dữ liệu ngân hàng đề thi...</p>
@@ -1278,7 +1446,25 @@ export default function QuizExamView({ onOpenAuthModal, isLoggedIn, user = null,
             }
 
             if (paginatedQuizzes.length === 0) {
-              return (
+              // Lọc danh sách đề thi trắc nghiệm khả dụng với người dùng (loại bỏ mini-game Ghép thẻ và kiểm tra quyền khóa học)
+  const accessibleQuizzes = quizzes.filter((q) => {
+    const isWordScramble =
+      (q.title && (q.title.includes('[Ghép thẻ]') || q.title.includes('Sắp xếp từ'))) ||
+      (q.description && q.description.includes('[WORD_SCRAMBLE]'));
+    if (isWordScramble) return false;
+
+    const isLinkedToCourse = Boolean(q.course || q.course_id || q.course_title);
+    if (isLinkedToCourse) {
+      if (!isLoggedIn) return false;
+      if (user?.role !== 'ADMIN' && user?.role !== 'TEACHER') {
+        const enrolled = isCourseEnrolled({ id: q.course || q.course_id, title: q.course_title }, myCourses);
+        if (!enrolled) return false;
+      }
+    }
+    return true;
+  });
+
+  return (
                 <div style={{ padding: '36px', textAlign: 'center', backgroundColor: 'var(--bg-surface)', borderRadius: '12px', border: '1px solid var(--border-color)', color: 'var(--text-muted)' }}>
                   <i className="fa-solid fa-box-open fa-2x" style={{ opacity: 0.5, marginBottom: '10px' }}></i>
                   <p style={{ margin: 0, fontWeight: '600' }}>Không tìm thấy đề thi phù hợp với bộ lọc hiện tại.</p>
@@ -1286,7 +1472,25 @@ export default function QuizExamView({ onOpenAuthModal, isLoggedIn, user = null,
               );
             }
 
-            return (
+            // Lọc danh sách đề thi trắc nghiệm khả dụng với người dùng (loại bỏ mini-game Ghép thẻ và kiểm tra quyền khóa học)
+  const accessibleQuizzes = quizzes.filter((q) => {
+    const isWordScramble =
+      (q.title && (q.title.includes('[Ghép thẻ]') || q.title.includes('Sắp xếp từ'))) ||
+      (q.description && q.description.includes('[WORD_SCRAMBLE]'));
+    if (isWordScramble) return false;
+
+    const isLinkedToCourse = Boolean(q.course || q.course_id || q.course_title);
+    if (isLinkedToCourse) {
+      if (!isLoggedIn) return false;
+      if (user?.role !== 'ADMIN' && user?.role !== 'TEACHER') {
+        const enrolled = isCourseEnrolled({ id: q.course || q.course_id, title: q.course_title }, myCourses);
+        if (!enrolled) return false;
+      }
+    }
+    return true;
+  });
+
+  return (
               <>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: '20px' }}>
                   {paginatedQuizzes.map((quiz) => (

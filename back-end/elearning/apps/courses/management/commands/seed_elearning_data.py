@@ -149,7 +149,7 @@ class Command(BaseCommand):
                 chapter=ch1_2,
                 order_index=1,
                 defaults={
-                    'title': 'Bài 3: Thì Quá Khứ Đơn & Quá Khứ Tiếp Diễn',
+                    'title': 'Bài 1: Thì Quá Khứ Đơn & Quá Khứ Tiếp Diễn',
                     'video_url': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
                     'content': 'Sự kết hợp giữa hành động đang diễn ra và hành động cắt ngang trong quá khứ.',
                     'duration_minutes': 15,
@@ -161,7 +161,7 @@ class Command(BaseCommand):
                 chapter=ch1_2,
                 order_index=2,
                 defaults={
-                    'title': 'Bài 4: Mệnh Đề Quan Hệ & Câu Điều Kiện Loại 1, 2',
+                    'title': 'Bài 2: Mệnh Đề Quan Hệ & Câu Điều Kiện Loại 1, 2',
                     'video_url': 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
                     'content': 'Cấu trúc Who, Which, That và cách đặt câu điều kiện thực tế và giả định.',
                     'duration_minutes': 18,
