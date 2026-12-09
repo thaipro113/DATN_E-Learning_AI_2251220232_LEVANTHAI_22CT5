@@ -25,6 +25,7 @@ import GuestUdemyHomeView from './components/common/GuestUdemyHomeView';
 import CourseDetailModal from './components/student/CourseDetailModal';
 import CourseDetailFullView from './components/student/CourseDetailFullView';
 import PaymentCheckoutModal from './components/student/PaymentCheckoutModal';
+import PaymentResultView from './components/student/PaymentResultView';
 import AdminDashboardView from './components/admin/AdminDashboardView';
 import FlashcardStudyView from './components/student/FlashcardStudyView';
 import TeacherFlashcardManager from './components/teacher/TeacherFlashcardManager';
@@ -39,9 +40,15 @@ import { cleanCourseTitle } from './utils/media';
 import { authAPI, recommendationAPI, courseAPI, learningAPI, assessmentAPI, aiAPI, saveUserInfoSafely } from './services/api';
 
 export default function App() {
-  // Phân tích URL hash (hỗ trợ cả các tab chính và đường dẫn trực tiếp #/courses/:slug)
+  // Phân tích URL hash (hỗ trợ cả các tab chính, /courses/:slug và /payment-result?vnp_...)
   const parseHash = () => {
-    const rawHash = window.location.hash.replace('#/', '').replace('#', '');
+    const rawHashWithQuery = window.location.hash.replace('#/', '').replace('#', '');
+    const qIdx = rawHashWithQuery.indexOf('?');
+    const rawHash = qIdx !== -1 ? rawHashWithQuery.slice(0, qIdx) : rawHashWithQuery;
+
+    if (rawHash === 'payment-result' || rawHash === 'payment_result') {
+      return { tab: 'payment_result', slug: null };
+    }
     if (rawHash.startsWith('courses/') || rawHash.startsWith('course/')) {
       const slug = rawHash.replace(/^(courses|course)\//, '');
       return { tab: 'course_detail', slug };
@@ -49,7 +56,7 @@ export default function App() {
     const validTabs = [
       'dashboard', 'courses', 'learning', 'quizzes', 'speaking', 'ai_speaking', 'path', 'skills', 
       'flashcards', 'ai_coach', 'ai_roadmap', 'roadmap', 'teacher_dashboard', 'teacher_quizzes', 'admin_dashboard', 
-      'cert_verify', 'login', 'register', 'profile'
+      'cert_verify', 'login', 'register', 'profile', 'payment_result'
     ];
     return { tab: validTabs.includes(rawHash) ? rawHash : 'dashboard', slug: null };
   };
@@ -155,6 +162,10 @@ export default function App() {
   useEffect(() => {
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
+    }
+    if (currentTab === 'payment_result') {
+      // Giữ nguyên query params ?vnp_... cho PaymentResultView xác thực chữ ký HMAC-SHA512
+      return;
     }
     if (currentTab === 'course_detail' && courseSlug) {
       window.location.hash = `#/courses/${courseSlug}`;
@@ -262,15 +273,11 @@ export default function App() {
     fetchAllLiveData();
   };
 
-  // Xử lý Thanh toán thành công cho khóa học có phí
+  // Xử lý Thanh toán thành công (Enrollment đã được Webhook / VNPay tạo tự động ở Backend)
   const handlePaymentSuccess = async (course) => {
-    try {
-      await learningAPI.enrollCourse(course.id);
-    } catch (e) {}
-
+    await fetchAllLiveData();
     setSelectedCourseToLearn(course);
     setCurrentTab('learning');
-    fetchAllLiveData();
   };
 
   // Chuyển thẳng vào phòng học của khóa học đó
@@ -937,6 +944,20 @@ export default function App() {
         )}
 
         {/* ==================== A. PUBLIC / STUDENT / GUEST VIEWS ==================== */}
+        {currentTab === 'payment_result' && (
+          <PaymentResultView
+            onStartCourse={async (courseObj) => {
+              await fetchAllLiveData();
+              setSelectedCourseToLearn(courseObj);
+              setCurrentTab('learning');
+            }}
+            onBackToCourses={() => {
+              fetchAllLiveData();
+              handleSelectTab('courses');
+            }}
+          />
+        )}
+
         {currentTab === 'cert_verify' && (
           <CertificateVerifyView onBackToDashboard={() => handleSelectTab(user?.role === 'TEACHER' ? 'teacher_dashboard' : 'dashboard')} />
         )}

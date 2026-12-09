@@ -160,3 +160,108 @@ class Certificate(BaseModel):
             random_suffix = ''.join(random.choices(string.ascii_uppercase + string.digits, k=6))
             code = f"CERT-{year}-{slug_prefix}-{random_suffix}"
         return code
+
+
+class PaymentGateway(models.TextChoices):
+    SEPAY_VIETQR = 'SEPAY_VIETQR', _('VietQR Tự động (SePay Webhook)')
+    VNPAY = 'VNPAY', _('Cổng thanh toán VNPay Sandbox')
+    PAYOS = 'PAYOS', _('PayOS VietQR Webhook')
+
+
+class PaymentStatus(models.TextChoices):
+    PENDING = 'PENDING', _('Chờ thanh toán')
+    PAID = 'PAID', _('Đã thanh toán')
+    FAILED = 'FAILED', _('Thanh toán thất bại')
+    CANCELLED = 'CANCELLED', _('Đã hủy')
+    EXPIRED = 'EXPIRED', _('Hết hạn')
+
+
+class PaymentOrder(BaseModel):
+    """
+    Đơn hàng thanh toán khóa học qua cổng tự động (VNPay Sandbox / SePay / PayOS Webhook).
+    """
+    order_code = models.CharField(
+        _('Mã đơn hàng duy nhất'),
+        max_length=40,
+        unique=True,
+        db_index=True
+    )
+    student = models.ForeignKey(
+        'accounts.CustomUser',
+        on_delete=models.CASCADE,
+        related_name='payment_orders',
+        verbose_name=_('Học viên')
+    )
+    course = models.ForeignKey(
+        'courses.Course',
+        on_delete=models.CASCADE,
+        related_name='payment_orders',
+        verbose_name=_('Khóa học')
+    )
+    enrollment = models.ForeignKey(
+        Enrollment,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='payment_orders',
+        verbose_name=_('Ghi danh đã mở khóa')
+    )
+    gateway = models.CharField(
+        _('Cổng thanh toán'),
+        max_length=20,
+        choices=PaymentGateway.choices,
+        default=PaymentGateway.SEPAY_VIETQR
+    )
+    amount = models.DecimalField(
+        _('Số tiền thanh toán (VNĐ)'),
+        max_digits=12,
+        decimal_places=2
+    )
+    status = models.CharField(
+        _('Trạng thái giao dịch'),
+        max_length=20,
+        choices=PaymentStatus.choices,
+        default=PaymentStatus.PENDING,
+        db_index=True
+    )
+    transfer_content = models.CharField(
+        _('Nội dung chuyển khoản định danh'),
+        max_length=120
+    )
+    payment_url = models.TextField(_('Đường dẫn thanh toán / QR'), blank=True, null=True)
+    gateway_transaction_id = models.CharField(
+        _('Mã giao dịch từ cổng / ngân hàng'),
+        max_length=120,
+        blank=True,
+        null=True
+    )
+    gateway_response_code = models.CharField(
+        _('Mã phản hồi từ cổng'),
+        max_length=32,
+        blank=True,
+        null=True
+    )
+    bank_code = models.CharField(_('Ngân hàng thanh toán'), max_length=50, blank=True, null=True)
+    raw_webhook_payload = models.JSONField(_('Dữ liệu webhook đối soát'), default=dict, blank=True)
+    paid_at = models.DateTimeField(_('Thời gian thanh toán thành công'), null=True, blank=True)
+    expires_at = models.DateTimeField(_('Thời gian hết hạn đơn'), null=True, blank=True)
+
+    class Meta:
+        db_table = 'payment_orders'
+        verbose_name = _('Đơn hàng thanh toán')
+        verbose_name_plural = _('Danh sách đơn hàng thanh toán')
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"[{self.order_code}] {self.student.email} -> {self.course.title} ({self.status})"
+
+    @classmethod
+    def generate_unique_code(cls) -> str:
+        import random
+        import string
+        date_part = timezone.now().strftime('%y%m%d')
+        while True:
+            suffix = ''.join(random.choices(string.ascii_uppercase + string.digits, k=6))
+            code = f"TL{date_part}{suffix}"
+            if not cls.objects.filter(order_code=code).exists():
+                return code

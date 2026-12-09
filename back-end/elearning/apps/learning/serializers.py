@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Enrollment, LessonProgress, Certificate, EnrollmentStatus
+from .models import Enrollment, LessonProgress, Certificate, EnrollmentStatus, PaymentOrder, PaymentGateway
 from apps.courses.serializers import CourseListSerializer, CourseDetailSerializer
 from apps.courses.models import Course, Lesson
 
@@ -157,3 +157,65 @@ class CompleteLessonResponseSerializer(serializers.Serializer):
     progress_percent = serializers.DecimalField(max_digits=5, decimal_places=2)
     is_course_completed = serializers.BooleanField()
     certificate = CertificateDetailSerializer(required=False, allow_null=True)
+
+
+class CreatePaymentOrderSerializer(serializers.Serializer):
+    """
+    Serializer khởi tạo giao dịch thanh toán tự động (VNPay Sandbox / SePay VietQR / PayOS).
+    """
+    course_id = serializers.UUIDField(required=True)
+    gateway = serializers.ChoiceField(
+        choices=PaymentGateway.choices,
+        required=False,
+        default=PaymentGateway.SEPAY_VIETQR
+    )
+    return_url = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default=''
+    )
+
+
+class PaymentOrderSerializer(serializers.ModelSerializer):
+    """
+    Serializer hiển thị thông tin giao dịch thanh toán tự động.
+    """
+    student_name = serializers.CharField(source='student.full_name', read_only=True)
+    student_email = serializers.CharField(source='student.email', read_only=True)
+    course_id = serializers.UUIDField(source='course.id', read_only=True)
+    course_title = serializers.CharField(source='course.title', read_only=True)
+    course_slug = serializers.CharField(source='course.slug', read_only=True)
+    course_level = serializers.CharField(source='course.level', read_only=True)
+    course_thumbnail = serializers.CharField(source='course.thumbnail_url', read_only=True)
+    gateway_display = serializers.CharField(source='get_gateway_display', read_only=True)
+    status_display = serializers.CharField(source='get_status_display', read_only=True)
+    enrollment_id = serializers.UUIDField(source='enrollment.id', read_only=True, allow_null=True)
+
+    class Meta:
+        model = PaymentOrder
+        fields = [
+            'id',
+            'order_code',
+            'student_name',
+            'student_email',
+            'course_id',
+            'course_title',
+            'course_slug',
+            'course_level',
+            'course_thumbnail',
+            'gateway',
+            'gateway_display',
+            'amount',
+            'status',
+            'status_display',
+            'transfer_content',
+            'payment_url',
+            'gateway_transaction_id',
+            'gateway_response_code',
+            'bank_code',
+            'enrollment_id',
+            'paid_at',
+            'expires_at',
+            'created_at',
+            'updated_at',
+        ]

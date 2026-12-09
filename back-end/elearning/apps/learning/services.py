@@ -14,7 +14,8 @@ class EnrollmentService:
     """
 
     @staticmethod
-    def enroll_course(student: CustomUser, course_id: str) -> Tuple[bool, str, Enrollment | None]:
+    def enroll_course(student: CustomUser, course_id: str, via_payment: bool = False) -> Tuple[bool, str, Enrollment | None]:
+        from .models import PaymentOrder, PaymentStatus
         try:
             course_uuid = uuid.UUID(str(course_id))
             course = Course.objects.filter(id=course_uuid).first()
@@ -40,6 +41,17 @@ class EnrollmentService:
                 existing_enrollment.status = EnrollmentStatus.ACTIVE
                 existing_enrollment.save(update_fields=['status', 'updated_at'])
                 return True, "Kích hoạt lại lần ghi danh thành công!", existing_enrollment
+
+        # Bảo vệ khóa học trả phí: yêu cầu giao dịch thanh toán đã được xác nhận PAID
+        is_paid_course = (not course.is_free) and float(course.price or 0) > 0
+        if is_paid_course and not via_payment:
+            has_paid_order = PaymentOrder.objects.filter(
+                student=student,
+                course=course,
+                status=PaymentStatus.PAID
+            ).exists()
+            if not has_paid_order:
+                return False, "Khóa học này yêu cầu hoàn tất thanh toán qua cổng tự động trước khi kích hoạt.", None
 
         with transaction.atomic():
             enrollment = Enrollment.objects.create(

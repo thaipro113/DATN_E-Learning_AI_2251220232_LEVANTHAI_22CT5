@@ -6,6 +6,7 @@ import Pagination from '../common/Pagination';
 import AdminFlashcardManager from './AdminFlashcardManager';
 import AdminSpeakingManager from './AdminSpeakingManager';
 import AdminCourseReviewsView, { CourseReviewsDetailModal } from './AdminCourseReviewsView';
+import AdminPaymentsView from './AdminPaymentsView';
 
 export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlashcards, initialNav = 'overview' }) {
   const [activeAdminNav, setActiveAdminNav] = useState(initialNav);
@@ -869,6 +870,7 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
       items: [
         { id: 'users', label: 'Quản Lý Người Dùng', badge: users.length, icon: 'fa-users', color: '#0284c7' },
         { id: 'learning', label: 'Tiến Độ & Chứng Chỉ', badge: certificates.length, icon: 'fa-graduation-cap', color: '#7c3aed' },
+        { id: 'payments', label: 'Thanh Toán & Doanh Thu', icon: 'fa-money-bill-transfer', color: '#059669' },
       ],
     },
     {
@@ -2673,6 +2675,11 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                 </table>
               </div>
             </div>
+          )}
+
+          {/* ==================== TAB: THANH TOÁN & DOANH THU TỰ ĐỘNG ==================== */}
+          {activeAdminNav === 'payments' && (
+            <AdminPaymentsView />
           )}
 
           {/* ==================== TAB: QUẢN LÝ CÂU LUYỆN NÓI AI ==================== */}

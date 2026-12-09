@@ -108,6 +108,22 @@ export const learningAPI = {
   getMyCertificates: () => apiClient.get('learning/certificates/'),
   verifyCertificate: (certificateCode) => apiClient.get(`learning/certificates/${certificateCode}/`),
   getStudyStreak: () => apiClient.get('learning/study-streak/'),
+  // Thanh toán tự động 100% qua VNPay Sandbox & Webhook SePay/PayOS
+  createPaymentOrder: (courseId, gateway = 'SEPAY_VIETQR', returnUrl = '') =>
+    apiClient.post('learning/payments/create/', {
+      course_id: courseId,
+      gateway,
+      return_url: returnUrl,
+    }),
+  getPaymentStatus: (orderCode) => apiClient.get(`learning/payments/${orderCode}/status/`),
+  verifyVNPayReturn: (params) => apiClient.post('learning/payments/vnpay-verify/', { params }),
+  simulatePayment: (orderCode, outcome = 'PAID', returnUrl = '') =>
+    apiClient.post(`learning/payments/${orderCode}/simulate/`, {
+      outcome,
+      return_url: returnUrl,
+    }),
+  getMyPaymentOrders: () => apiClient.get('learning/payments/my-orders/'),
+  getAdminPaymentOrders: (params = {}) => apiClient.get('learning/payments/admin-orders/', { params }),
 };
 
 export const assessmentAPI = {

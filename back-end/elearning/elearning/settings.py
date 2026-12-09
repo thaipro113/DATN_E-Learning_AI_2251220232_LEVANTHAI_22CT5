@@ -254,3 +254,33 @@ OTP_MAX_ATTEMPTS = int(os.environ.get('OTP_MAX_ATTEMPTS', 5))                # T
 OTP_MAX_RESENDS_PER_HOUR = int(os.environ.get('OTP_MAX_RESENDS_PER_HOUR', 5))  # Tối đa 5 lần gửi lại / giờ
 LOGIN_MAX_FAILED_ATTEMPTS = int(os.environ.get('LOGIN_MAX_FAILED_ATTEMPTS', 5))  # Khóa tạm sau 5 lần sai mật khẩu
 LOGIN_LOCKOUT_MINUTES = int(os.environ.get('LOGIN_LOCKOUT_MINUTES', 15))     # Thời gian tạm khóa (phút)
+
+
+# Payment Gateways Configuration (VNPay Sandbox & SePay / PayOS Automated Webhook)
+FRONTEND_URL = os.environ.get('FRONTEND_URL', 'http://localhost:5173').rstrip('/')
+
+VNPAY_TMN_CODE = os.environ.get('VNPAY_TMN_CODE', '').strip()
+VNPAY_HASH_SECRET = os.environ.get('VNPAY_HASH_SECRET', '').strip()
+VNPAY_PAYMENT_URL = os.environ.get(
+    'VNPAY_PAYMENT_URL',
+    'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html'
+).strip()
+VNPAY_RETURN_URL = os.environ.get(
+    'VNPAY_RETURN_URL',
+    f'{FRONTEND_URL}/#/payment-result'
+).strip()
+
+SEPAY_WEBHOOK_API_KEY = os.environ.get('SEPAY_WEBHOOK_API_KEY', '').strip()
+PAYOS_CLIENT_ID = os.environ.get('PAYOS_CLIENT_ID', '').strip()
+PAYOS_API_KEY = os.environ.get('PAYOS_API_KEY', '').strip()
+PAYOS_CHECKSUM_KEY = os.environ.get('PAYOS_CHECKSUM_KEY', '').strip()
+
+PAYMENT_BANK_ID = os.environ.get('PAYMENT_BANK_ID', 'MB').strip()
+PAYMENT_BANK_NAME = os.environ.get('PAYMENT_BANK_NAME', 'MB Bank (Ngân hàng TMCP Quân Đội)').strip()
+PAYMENT_ACCOUNT_NO = os.environ.get('PAYMENT_ACCOUNT_NO', '0898165109').strip()
+PAYMENT_ACCOUNT_NAME = os.environ.get('PAYMENT_ACCOUNT_NAME', 'LE VAN THAI').strip()
+
+ALLOW_PAYMENT_SIMULATOR = os.environ.get(
+    'ALLOW_PAYMENT_SIMULATOR',
+    'True' if DEBUG else 'False'
+).lower() == 'true'

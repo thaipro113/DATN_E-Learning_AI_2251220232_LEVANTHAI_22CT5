@@ -7,7 +7,16 @@ from .views import (
     CompleteLessonAPIView,
     MyCertificatesAPIView,
     CertificateVerificationAPIView,
-    StudyStreakAPIView
+    StudyStreakAPIView,
+    CreatePaymentOrderAPIView,
+    PaymentOrderStatusAPIView,
+    VNPayVerifyReturnAPIView,
+    VNPayIPNWebhookAPIView,
+    SePayWebhookAPIView,
+    PayOSWebhookAPIView,
+    SimulatePaymentAPIView,
+    MyPaymentOrdersAPIView,
+    AdminPaymentOrdersAPIView,
 )
 
 app_name = 'learning'
@@ -30,4 +39,15 @@ urlpatterns = [
 
     # 5. Chuỗi ngày học liên tục thực tế (Daily Study Streak)
     path('study-streak/', StudyStreakAPIView.as_view(), name='study_streak'),
+
+    # 6. Thanh toán tự động 100% qua Cổng thanh toán & Webhook (VNPay Sandbox / SePay / PayOS)
+    path('payments/create/', CreatePaymentOrderAPIView.as_view(), name='payment_create'),
+    path('payments/my-orders/', MyPaymentOrdersAPIView.as_view(), name='payment_my_orders'),
+    path('payments/admin-orders/', AdminPaymentOrdersAPIView.as_view(), name='payment_admin_orders'),
+    path('payments/vnpay-verify/', VNPayVerifyReturnAPIView.as_view(), name='payment_vnpay_verify'),
+    path('payments/vnpay-ipn/', VNPayIPNWebhookAPIView.as_view(), name='payment_vnpay_ipn'),
+    path('payments/webhook/sepay/', SePayWebhookAPIView.as_view(), name='payment_webhook_sepay'),
+    path('payments/webhook/payos/', PayOSWebhookAPIView.as_view(), name='payment_webhook_payos'),
+    path('payments/<str:order_code>/status/', PaymentOrderStatusAPIView.as_view(), name='payment_order_status'),
+    path('payments/<str:order_code>/simulate/', SimulatePaymentAPIView.as_view(), name='payment_simulate'),
 ]

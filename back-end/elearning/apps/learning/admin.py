@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Enrollment, LessonProgress, Certificate
+from .models import Enrollment, LessonProgress, Certificate, PaymentOrder
 
 
 class LessonProgressInline(admin.TabularInline):
@@ -38,3 +38,11 @@ class CertificateAdmin(admin.ModelAdmin):
     @admin.display(description='Khóa học')
     def get_course(self, obj):
         return obj.enrollment.course.title
+
+
+@admin.register(PaymentOrder)
+class PaymentOrderAdmin(admin.ModelAdmin):
+    list_display = ('order_code', 'student', 'course', 'gateway', 'amount', 'status', 'gateway_transaction_id', 'paid_at', 'created_at')
+    list_filter = ('status', 'gateway', 'created_at', 'paid_at')
+    search_fields = ('order_code', 'transfer_content', 'gateway_transaction_id', 'student__email', 'course__title')
+    readonly_fields = ('order_code', 'raw_webhook_payload', 'paid_at', 'created_at', 'updated_at')
