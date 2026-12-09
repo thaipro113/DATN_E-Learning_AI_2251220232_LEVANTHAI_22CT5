@@ -94,6 +94,7 @@ export default function App() {
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [isAICoachOpen, setIsAICoachOpen] = useState(false);
   const [selectedFlashcardDeckId, setSelectedFlashcardDeckId] = useState(null);
+  const [courseCatalogInitialTab, setCourseCatalogInitialTab] = useState('ALL');
 
   // Trạng thái Đăng nhập từ localStorage Token
   const [isLoggedIn, setIsLoggedIn] = useState(() => {
@@ -357,6 +358,9 @@ export default function App() {
     const targetTab = (user?.role === 'ADMIN' && tab === 'dashboard')
       ? 'admin_dashboard'
       : tab;
+    if (targetTab === 'courses') {
+      setCourseCatalogInitialTab('ALL');
+    }
     setCurrentTab(targetTab);
     setIsMobileDrawerOpen(false);
   };
@@ -994,7 +998,10 @@ export default function App() {
                       <ContinueLearningSection
                         myCourses={myCourses}
                         onNavigateToLearning={handleNavigateToLearning}
-                        onViewAll={() => setCurrentTab('learning')}
+                        onViewAll={() => {
+                          setCourseCatalogInitialTab('REGISTERED');
+                          setCurrentTab('courses');
+                        }}
                       />
                     )}
                     <RecommendedCoursesSection
@@ -1019,6 +1026,7 @@ export default function App() {
                 user={user}
                 isLoggedIn={isLoggedIn}
                 onOpenAuthModal={() => setIsAuthModalOpen(true)}
+                initialCatalogTab={courseCatalogInitialTab}
               />
             )}
 
@@ -1139,6 +1147,7 @@ export default function App() {
                 user={user}
                 isLoggedIn={isLoggedIn}
                 onOpenAuthModal={() => setIsAuthModalOpen(true)}
+                initialCatalogTab={courseCatalogInitialTab}
               />
             )}
 

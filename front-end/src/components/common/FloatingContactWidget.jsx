@@ -93,13 +93,13 @@ export default function FloatingContactWidget({ onOpenAITutor }) {
         )}
       </div>
 
-      {/* 6. Nút Master Toggle (Bật / Tắt danh sách liên hệ trên Mobile) */}
+      {/* 6. Nút Master Toggle (Bật / Tắt danh sách liên hệ trên cả PC và Mobile) */}
       <button
         type="button"
         className="floating-toggle-btn"
         onClick={() => setIsOpenMobile((prev) => !prev)}
         aria-label={isOpenMobile ? 'Đóng menu liên hệ' : 'Mở menu hỗ trợ & liên hệ'}
-        title={isOpenMobile ? 'Thu gọn' : 'Liên hệ hỗ trợ'}
+        title={isOpenMobile ? 'Thu gọn danh sách liên hệ' : 'Mở kênh liên hệ hỗ trợ'}
       >
         <span className="toggle-icon-wrap">
           <i className={`fa-solid ${isOpenMobile ? 'fa-xmark' : 'fa-headset'}`}></i>

@@ -12,10 +12,10 @@ export default function CourseCatalogView({
   user,
   isLoggedIn,
   onOpenAuthModal,
+  initialCatalogTab = 'ALL',
 }) {
   const isNewOrGuest = !isLoggedIn || !Array.isArray(myCourses) || myCourses.length === 0;
-  // Mặc định luôn mở tab 'Tất cả khóa học' khi truy cập hoặc F5 trang Danh mục Khóa học
-  const [activeCatalogTab, setActiveCatalogTab] = useState('ALL');
+  const [activeCatalogTab, setActiveCatalogTab] = useState(initialCatalogTab || 'ALL');
   const [selectedLevel, setSelectedLevel] = useState('ALL');
   const [selectedTeacher, setSelectedTeacher] = useState('ALL');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
@@ -25,6 +25,12 @@ export default function CourseCatalogView({
   const [viewingCourse, setViewingCourse] = useState(null);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 8;
+
+  useEffect(() => {
+    if (initialCatalogTab) {
+      setActiveCatalogTab(initialCatalogTab);
+    }
+  }, [initialCatalogTab]);
 
   useEffect(() => {
     setCurrentPage(1);

@@ -3553,7 +3553,7 @@ textarea {
 }
 
 .floating-toggle-btn {
-  display: none;
+  display: flex;
   width: 48px;
   height: 48px;
   border-radius: 50%;
@@ -3585,6 +3585,27 @@ textarea {
   transform: rotate(90deg);
 }
 
+.floating-contact-stack.is-collapsed .floating-toggle-btn {
+  animation: contactFabPulse 2.5s infinite ease-in-out;
+}
+
+.floating-contact-stack.is-collapsed .floating-items-group {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(16px) scale(0.85);
+  height: 0;
+  margin-bottom: 0;
+  overflow: hidden;
+}
+
+.floating-contact-stack.is-open .floating-items-group {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0) scale(1);
+  height: auto;
+  margin-bottom: 8px;
+}
+
 /* Mobile responsive rules for Floating Contact Stack */
 @media (max-width: 768px) {
   .floating-contact-stack {
@@ -3594,32 +3615,9 @@ textarea {
   }
 
   .floating-toggle-btn {
-    display: flex;
     width: 46px;
     height: 46px;
     font-size: 1.15rem;
-  }
-
-  /* Pulse animation khi đang thu gọn để học viên dễ nhận biết có nút hỗ trợ */
-  .floating-contact-stack.is-collapsed .floating-toggle-btn {
-    animation: contactFabPulse 2.5s infinite ease-in-out;
-  }
-
-  .floating-contact-stack.is-collapsed .floating-items-group {
-    opacity: 0;
-    pointer-events: none;
-    transform: translateY(16px) scale(0.85);
-    height: 0;
-    margin-bottom: 0;
-    overflow: hidden;
-  }
-
-  .floating-contact-stack.is-open .floating-items-group {
-    opacity: 1;
-    pointer-events: auto;
-    transform: translateY(0) scale(1);
-    height: auto;
-    margin-bottom: 8px;
   }
 
   .floating-btn {

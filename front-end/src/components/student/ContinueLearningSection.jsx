@@ -186,7 +186,7 @@ export default function ContinueLearningSection({ myCourses = [], onNavigateToLe
                   }}
                 >
                   <i className="fa-solid fa-chalkboard-user" style={{ color: '#64748b' }}></i>
-                  <span>{course.instructor?.full_name || course.instructor_name || 'TL-English Mentor'}</span>
+                  <span>{course.teacher?.full_name || course.instructor?.full_name || course.instructor_name || 'TL-English Mentor'}</span>
                 </div>
 
                 {/* Progress bar */}
