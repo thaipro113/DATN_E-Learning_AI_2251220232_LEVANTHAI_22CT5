@@ -127,7 +127,7 @@ Nhiệm vụ: Tạo các câu hỏi trắc nghiệm tiếng Anh 4 lựa chọn (
 
 YÊU CẦU BẮT BUỘC:
 1. BẮT BUỘC tạo ĐỦ CHÍNH XÁC 100% số lượng câu hỏi mà người dùng yêu cầu (ví dụ yêu cầu 10 câu, 20 câu, 30 câu, 40 câu hay 50 câu thì mảng JSON phải có đúng ngần ấy phần tử). Tuyệt đối KHÔNG ĐƯỢC tạo thiếu hay cắt bớt.
-2. Mỗi câu có 4 phương án (A, B, C, D), đúng 1 đáp án chính xác (is_correct=true).
+2. Mỗi câu có 4 phương án (A, B, C, D), đúng 1 đáp án chính xác (is_correct=true). PHẢI phân bổ đều vị trí đáp án đúng ngẫu nhiên vào cả 4 vị trí A, B, C, D (tuyệt đối không dồn toàn bộ vào một vị trí như B hay A), và không ghi sẵn chữ cái 'A.', 'B.', 'C.', 'D.' ở đầu trường content của options.
 3. Lời giải chi tiết bằng tiếng Việt (explanation_vi) súc tích, dễ hiểu.
 4. Trả về DUY NHẤT một mảng JSON các câu hỏi (JSON Array) hoặc đối tượng JSON {"questions": [...]}, không có bất kỳ văn bản chào hỏi nào ngoài JSON.
 

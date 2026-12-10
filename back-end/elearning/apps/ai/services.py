@@ -1,3 +1,5 @@
+import random
+import re
 import uuid
 from typing import Tuple, Dict, Any, List, Optional
 from django.db import transaction
@@ -284,12 +286,14 @@ class AIQuizService:
             completed_lessons=completed_lessons_info
         )
 
-        # 4. Gọi LLM Provider sinh câu hỏi
+        # 4. Gọi LLM Provider sinh câu hỏi và cân bằng đều vị trí đáp án A/B/C/D
         provider = get_llm_provider()
         questions_raw = provider.generate_quiz_questions(prompt)
 
         if not questions_raw:
             return False, "Không thể sinh câu hỏi từ mô hình AI vào lúc này. Vui lòng thử lại sau.", None
+
+        questions_raw = AIQuizService._balance_quiz_answer_positions(questions_raw)
 
         # 5. Định dạng đề thi và các phương án trả lời trực tiếp (Không lưu rác vào CSDL)
         formatted_questions = []
@@ -339,6 +343,72 @@ class AIQuizService:
         }
 
         return True, f"Tạo đề ôn tập AI thành công gồm {len(formatted_questions)} câu hỏi!", quiz_dict
+
+    @staticmethod
+    def _balance_quiz_answer_positions(questions: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """
+        Cân bằng và xáo trộn vị trí đáp án đúng chia đều vào 4 phương án A (0), B (1), C (2), D (3)
+        để tránh thiên vị vị trí của mô hình AI (VD: luôn đặt đáp án đúng ở B).
+        """
+        if not questions:
+            return questions
+
+        n = len(questions)
+        base_slots = [0, 1, 2, 3]
+        target_slots = base_slots * (n // 4) + random.sample(base_slots, n % 4)
+        random.shuffle(target_slots)
+
+        positional_markers = (
+            'all of the above',
+            'none of the above',
+            'both a and b',
+            'both a and c',
+            'both b and c',
+            'tất cả các đáp án',
+            'tất cả đáp án',
+            'cả a và b',
+            'cả 3 đáp án',
+        )
+
+        for idx, q in enumerate(questions):
+            options = q.get('options')
+            if not isinstance(options, list) or len(options) != 4:
+                continue
+
+            # Tránh đảo vị trí nếu có đáp án tham chiếu chữ cái/vị trí kiểu "All of the above"
+            combined_text = ' '.join(str(opt.get('content', '')).lower() for opt in options if isinstance(opt, dict))
+            if any(marker in combined_text for marker in positional_markers):
+                continue
+
+            normalized_opts = []
+            correct_opt = None
+            wrong_opts = []
+
+            for opt in options:
+                if not isinstance(opt, dict):
+                    continue
+                clean_content = re.sub(r'^[A-Da-d][\.\)\:]\s+', '', str(opt.get('content', '')).strip())
+                is_corr = bool(opt.get('is_correct') is True or str(opt.get('is_correct')).lower() == 'true')
+                new_opt = {**opt, 'content': clean_content, 'is_correct': False}
+                if is_corr and correct_opt is None:
+                    new_opt['is_correct'] = True
+                    correct_opt = new_opt
+                else:
+                    wrong_opts.append(new_opt)
+                normalized_opts.append(new_opt)
+
+            if correct_opt is None or len(wrong_opts) != 3:
+                continue
+
+            random.shuffle(wrong_opts)
+            target_idx = target_slots[idx]
+            reordered = wrong_opts[:target_idx] + [correct_opt] + wrong_opts[target_idx:]
+            for o_idx, opt in enumerate(reordered, start=1):
+                if 'order_index' in opt:
+                    opt['order_index'] = o_idx
+            q['options'] = reordered
+
+        return questions
 
     @staticmethod
     def generate_quiz_for_teacher(
@@ -394,7 +464,8 @@ class AIQuizService:
         if not all_questions:
             return False, "Không thể sinh câu hỏi vào lúc này. Vui lòng thử lại.", []
 
-        return True, f"Sinh thành công {len(all_questions)} câu hỏi trắc nghiệm từ AI!", all_questions[:count]
+        balanced_questions = AIQuizService._balance_quiz_answer_positions(all_questions[:count])
+        return True, f"Sinh thành công {len(balanced_questions)} câu hỏi trắc nghiệm từ AI!", balanced_questions
 
 
 class QuestionAnalysisAIService:
