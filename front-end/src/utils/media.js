@@ -32,7 +32,7 @@ export function getYouTubeEmbedUrl(url) {
  */
 export function cleanCourseTitle(title) {
   if (!title) return '';
-  return String(title).replace(/\s*\(\s*CEFR\s+[A-Z0-9-+\s]+\s*\)/gi, '').trim();
+  return String(title).replace(/\s*\(\s*CEFR\s+[^)]+\)/gi, '').trim();
 }
 
 /**

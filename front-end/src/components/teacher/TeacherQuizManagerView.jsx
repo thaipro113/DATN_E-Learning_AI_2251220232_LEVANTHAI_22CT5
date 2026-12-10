@@ -999,7 +999,7 @@ export default function TeacherQuizManagerView({ user, onOpenQuizImport }) {
                   <option value="">-- Đề thi tự do (Công khai / Toàn hệ thống) --</option>
                   {courses.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.title} (CEFR {c.level || 'B1'})
+                      {cleanCourseTitle(c.title)} (CEFR {c.level || 'B1'})
                     </option>
                   ))}
                 </select>

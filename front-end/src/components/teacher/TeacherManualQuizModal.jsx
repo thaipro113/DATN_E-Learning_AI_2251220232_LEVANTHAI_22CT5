@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { assessmentAPI, courseAPI, aiAPI } from '../../services/api';
+import { cleanCourseTitle } from '../../utils/media';
 
 const formatChapterName = (ch, idx = 0) => {
   if (!ch) return 'Chương';
@@ -720,7 +721,7 @@ export default function TeacherManualQuizModal({
                   ) : (
                     courses.map((c) => (
                       <option key={c.id || c.slug} value={c.id || c.slug}>
-                        {c.title} (CEFR {c.level || 'B1'})
+                        {cleanCourseTitle(c.title)} (CEFR {c.level || 'B1'})
                       </option>
                     ))
                   )}

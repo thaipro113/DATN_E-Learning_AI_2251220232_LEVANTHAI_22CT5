@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { quizImportAPI, assessmentAPI, courseAPI } from '../../services/api';
+import { cleanCourseTitle } from '../../utils/media';
 
 const formatChapterName = (ch, idx = 0) => {
   if (!ch) return 'Chương';
@@ -448,7 +449,7 @@ export default function QuizImportModal({ isOpen, onClose, onImportSuccess, init
                   ) : (
                     courses.map((c) => (
                       <option key={c.id || c.slug} value={c.id || c.slug}>
-                        {c.title} (CEFR {c.level || 'B1'})
+                        {cleanCourseTitle(c.title)} (CEFR {c.level || 'B1'})
                       </option>
                     ))
                   )}
@@ -863,7 +864,7 @@ export default function QuizImportModal({ isOpen, onClose, onImportSuccess, init
                       >
                         {quizzes.map((q) => (
                           <option key={q.id} value={q.id}>
-                            {q.title} (CEFR {q.level || 'B1'})
+                            {cleanCourseTitle(q.title)} (CEFR {q.level || 'B1'})
                           </option>
                         ))}
                       </select>

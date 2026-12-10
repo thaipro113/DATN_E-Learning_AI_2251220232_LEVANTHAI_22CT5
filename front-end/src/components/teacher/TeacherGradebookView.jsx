@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { courseAPI } from '../../services/api';
 import Pagination from '../common/Pagination';
+import { cleanCourseTitle } from '../../utils/media';
 
 export default function TeacherGradebookView({ initialCourseId = 'ALL', onCourseChange }) {
   const [courses, setCourses] = useState([]);
   const [selectedCourseId, setSelectedCourseId] = useState(initialCourseId || 'ALL');
-  const [courseFilterQuery, setCourseFilterQuery] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL'); // ALL, ACTIVE, COMPLETED
   const [students, setStudents] = useState([]);
@@ -132,14 +132,16 @@ export default function TeacherGradebookView({ initialCourseId = 'ALL', onCourse
     return courses.reduce((acc, c) => acc + (c.total_students || 0), 0);
   }, [courses]);
 
-  // Lọc danh sách các pill khóa học khi giáo viên gõ tìm kiếm khóa học
-  const filteredCoursesForPills = useMemo(() => {
-    if (!courseFilterQuery.trim()) return courses;
-    const query = courseFilterQuery.trim().toLowerCase();
-    return courses.filter((c) =>
-      c.title.toLowerCase().includes(query)
-    );
-  }, [courses, courseFilterQuery]);
+  // Phân nhóm khóa học đã có học viên và chưa có học viên cho dropdown select
+  const coursesWithStudents = useMemo(() => {
+    return courses
+      .filter((c) => (c.total_students || 0) > 0)
+      .sort((a, b) => (b.total_students || 0) - (a.total_students || 0));
+  }, [courses]);
+
+  const coursesWithoutStudents = useMemo(() => {
+    return courses.filter((c) => (c.total_students || 0) === 0);
+  }, [courses]);
 
   const selectedCourseTitle = useMemo(() => {
     if (selectedCourseId === 'ALL') return 'Tất cả các khóa học phụ trách';
@@ -175,177 +177,104 @@ export default function TeacherGradebookView({ initialCourseId = 'ALL', onCourse
         </div>
       </div>
 
-      {/* Course Selector Pills (Danh sách khóa học của giảng viên có Badge số lượng học viên & Tìm kiếm) */}
-      <div style={{ marginBottom: '20px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '10px' }}>
-          <div style={{ fontSize: '0.8rem', fontWeight: '700', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <i className="fa-solid fa-layer-group" style={{ color: '#0284c7' }}></i>
-            <span>CHỌN KHÓA HỌC ĐỂ XEM CHI TIẾT HỌC VIÊN:</span>
-            <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: '600' }}>
-              ({filteredCoursesForPills.length}/{courses.length} khóa học)
-            </span>
-          </div>
-
-          {/* Ô Tìm Kiếm Khóa Học Nhanh */}
-          <div style={{ position: 'relative', width: '270px', maxWidth: '100%' }}>
-            <i
-              className="fa-solid fa-magnifying-glass"
-              style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', fontSize: '0.78rem' }}
-            ></i>
-            <input
-              type="text"
-              placeholder="Tìm nhanh khóa học..."
-              value={courseFilterQuery}
-              onChange={(e) => setCourseFilterQuery(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '6px 28px 6px 30px',
-                borderRadius: 'var(--radius-full)',
-                border: '1px solid var(--border-color)',
-                fontSize: '0.8rem',
-                backgroundColor: 'var(--bg-subtle)',
-                color: 'var(--text-main)',
-                outline: 'none',
-              }}
-            />
-            {courseFilterQuery && (
-              <button
-                type="button"
-                onClick={() => setCourseFilterQuery('')}
-                style={{
-                  position: 'absolute',
-                  right: '8px',
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  background: 'none',
-                  border: 'none',
-                  color: 'var(--text-muted)',
-                  cursor: 'pointer',
-                  padding: '2px',
-                }}
-                title="Xóa tìm kiếm khóa học"
-              >
-                <i className="fa-solid fa-xmark"></i>
-              </button>
-            )}
-          </div>
+      {/* Thanh chọn khóa học (Dropdown Select gọn gàng thay cho danh sách pill dàn trải) */}
+      <div
+        style={{
+          marginBottom: '20px',
+          padding: '14px 16px',
+          borderRadius: 'var(--radius-md)',
+          border: '1px solid var(--border-color)',
+          backgroundColor: 'var(--bg-subtle)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '12px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.82rem', fontWeight: '800', color: 'var(--text-secondary)', flexShrink: 0 }}>
+          <i className="fa-solid fa-layer-group" style={{ color: '#0284c7' }}></i>
+          <span>CHỌN KHÓA HỌC XEM HỌC VIÊN:</span>
+          <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: '600' }}>
+            ({coursesWithStudents.length}/{courses.length} khóa có học viên)
+          </span>
         </div>
 
-        {/* Khung cuộn danh sách các khóa học (Hỗ trợ khi có nhiều khóa học) */}
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: '8px',
-            maxHeight: '140px',
-            overflowY: 'auto',
-            padding: '8px',
-            borderRadius: 'var(--radius-md)',
-            border: '1px solid var(--border-color)',
-            backgroundColor: 'var(--bg-subtle)',
-          }}
-        >
-          {/* Nút Tất cả khóa học (chỉ ẩn khi đang lọc từ khóa mà không khớp) */}
-          {(!courseFilterQuery.trim() || 'tất cả khóa học'.includes(courseFilterQuery.trim().toLowerCase())) && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: '1 1 320px', maxWidth: '560px', justifyContent: 'flex-end' }}>
+          <div style={{ position: 'relative', flex: 1, minWidth: '240px' }}>
+            <i
+              className="fa-solid fa-graduation-cap"
+              style={{
+                position: 'absolute',
+                left: '12px',
+                top: '50%',
+                transform: 'translateY(-50%)',
+                color: '#0284c7',
+                fontSize: '0.86rem',
+                pointerEvents: 'none',
+              }}
+            ></i>
+            <select
+              value={selectedCourseId}
+              onChange={(e) => handleSelectCourse(e.target.value)}
+              aria-label="Chọn khóa học để xem học viên"
+              style={{
+                width: '100%',
+                padding: '9px 32px 9px 36px',
+                borderRadius: '8px',
+                border: selectedCourseId !== 'ALL' ? '1.5px solid #0284c7' : '1px solid var(--border-color)',
+                backgroundColor: selectedCourseId !== 'ALL' ? '#f0f9ff' : 'var(--bg-surface)',
+                color: 'var(--text-main)',
+                fontSize: '0.86rem',
+                fontWeight: '700',
+                cursor: 'pointer',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              <option value="ALL">
+                Tất cả khóa học phụ trách ({totalEnrolledAcrossAllCourses} lượt ghi danh)
+              </option>
+              {coursesWithStudents.length > 0 && (
+                <optgroup label={`Khóa học đã có học viên (${coursesWithStudents.length})`}>
+                  {coursesWithStudents.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {cleanCourseTitle(c.title)} (CEFR {c.level || 'B1'}) — {c.total_students} học viên
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {coursesWithoutStudents.length > 0 && (
+                <optgroup label={`Khóa học chưa có học viên (${coursesWithoutStudents.length})`}>
+                  {coursesWithoutStudents.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {cleanCourseTitle(c.title)} (CEFR {c.level || 'B1'}) — 0 học viên
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          </div>
+
+          {selectedCourseId !== 'ALL' && (
             <button
               type="button"
               onClick={() => handleSelectCourse('ALL')}
               style={{
-                padding: '7px 14px',
-                borderRadius: 'var(--radius-full)',
-                border: selectedCourseId === 'ALL' ? '2px solid #0284c7' : '1px solid var(--border-color)',
-                backgroundColor: selectedCourseId === 'ALL' ? '#eff6ff' : 'var(--bg-surface)',
-                color: selectedCourseId === 'ALL' ? '#0369a1' : 'var(--text-secondary)',
-                fontWeight: selectedCourseId === 'ALL' ? '800' : '600',
-                fontSize: '0.82rem',
+                padding: '8px 12px',
+                borderRadius: '8px',
+                border: '1px solid var(--border-color)',
+                backgroundColor: 'var(--bg-surface)',
+                color: '#0284c7',
+                fontSize: '0.8rem',
+                fontWeight: '700',
                 cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                transition: 'all 0.15s ease',
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
               }}
+              title="Quay lại xem tất cả khóa học"
             >
-              <i className="fa-solid fa-globe"></i>
-              <span>Tất cả khóa học</span>
-              <span
-                style={{
-                  backgroundColor: selectedCourseId === 'ALL' ? '#0284c7' : 'var(--bg-muted)',
-                  color: selectedCourseId === 'ALL' ? '#ffffff' : 'var(--text-muted)',
-                  padding: '1px 8px',
-                  borderRadius: '10px',
-                  fontSize: '0.72rem',
-                  fontWeight: '700',
-                }}
-              >
-                {totalEnrolledAcrossAllCourses}
-              </span>
+              Xem tất cả
             </button>
-          )}
-
-          {filteredCoursesForPills.map((c) => {
-            const isSelected = String(selectedCourseId) === String(c.id);
-            const studentCount = c.total_students || 0;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => handleSelectCourse(c.id)}
-                style={{
-                  padding: '7px 14px',
-                  borderRadius: 'var(--radius-full)',
-                  border: isSelected ? '2px solid #0284c7' : '1px solid var(--border-color)',
-                  backgroundColor: isSelected ? '#eff6ff' : 'var(--bg-surface)',
-                  color: isSelected ? '#0369a1' : 'var(--text-secondary)',
-                  fontWeight: isSelected ? '800' : '600',
-                  fontSize: '0.82rem',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  transition: 'all 0.15s ease',
-                }}
-                title={c.title}
-              >
-                <i className="fa-solid fa-book-bookmark" style={{ color: isSelected ? '#0284c7' : '#94a3b8' }}></i>
-                <span style={{ maxWidth: '240px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {c.title}
-                </span>
-                <span
-                  style={{
-                    backgroundColor: studentCount > 0 ? (isSelected ? '#0284c7' : '#e0f2fe') : 'var(--bg-muted)',
-                    color: studentCount > 0 ? (isSelected ? '#ffffff' : '#0369a1') : 'var(--text-muted)',
-                    padding: '1px 8px',
-                    borderRadius: '10px',
-                    fontSize: '0.72rem',
-                    fontWeight: '700',
-                  }}
-                >
-                  {studentCount} học viên
-                </span>
-              </button>
-            );
-          })}
-
-          {filteredCoursesForPills.length === 0 && (
-            <div style={{ padding: '8px 12px', fontSize: '0.82rem', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <i className="fa-solid fa-circle-info" style={{ color: '#0284c7' }}></i>
-              <span>Không tìm thấy khóa học nào khớp với từ khóa <strong>"{courseFilterQuery}"</strong>.</span>
-              <button
-                type="button"
-                onClick={() => setCourseFilterQuery('')}
-                style={{
-                  border: 'none',
-                  background: 'none',
-                  color: '#0284c7',
-                  fontWeight: '700',
-                  cursor: 'pointer',
-                  textDecoration: 'underline',
-                  fontSize: '0.82rem',
-                }}
-              >
-                Xem tất cả
-              </button>
-            </div>
           )}
         </div>
       </div>
