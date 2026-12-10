@@ -354,9 +354,13 @@ class GeminiLLMProvider(BaseLLMProvider):
             if context_clean else ""
         )
         prompt = (
-            f"Bạn là chuyên gia thiết kế giáo trình tiếng Anh chuẩn CEFR. "
-            f"Hãy tư duy và viết bài mô tả khóa học súc tích, chuyên nghiệp (khoảng {'180 - 260' if context_clean else '150 - 200'} từ), "
-            f"BẮT BUỘC cách đoạn rõ ràng bằng 2 dấu xuống dòng (\\n\\n) giữa các phần.\n\n"
+            f"Bạn là chuyên gia biên soạn tài liệu giáo trình tiếng Anh chuẩn CEFR. "
+            f"Hãy viết mô tả nội dung khóa học súc tích, khách quan và chuyên nghiệp (khoảng {'180 - 260' if context_clean else '150 - 200'} từ), "
+            f"BẮT BUỘC cách đoạn rõ ràng bằng 2 dấu xuống dòng (\\n\\n) giữa các phần.\n"
+            f"QUY TẮC VĂN PHONG BẮT BUỘC: TUYỆT ĐỐI KHÔNG viết lời chào mở đầu (như 'Chào các em', 'Xin chào các bạn', 'Chào mừng...'), "
+            f"KHÔNG dùng bất kỳ đại từ xưng hô trực tiếp nào (như 'các em', 'các bạn', 'thầy', 'cô', 'mình', 'chúng ta', 'tôi'). "
+            f"Chỉ tập trung mô tả trực tiếp nội dung, kiến thức và mục tiêu khóa học dựa trên ngữ cảnh được cung cấp; "
+            f"nếu cần nhắc đối tượng học chỉ dùng danh từ trung tính như 'người học' hoặc 'học viên'.\n\n"
             f"Thông tin khóa học:\n"
             f"- Tiêu đề: {title}\n"
             f"- Chuyên mục: {category}\n"
@@ -364,11 +368,10 @@ class GeminiLLMProvider(BaseLLMProvider):
             f"- Học phí: {'Miễn phí 100%' if is_free or float(price) == 0 else f'{int(price):,} VNĐ'}"
             f"{context_block}\n\n"
             f"Bố cục yêu cầu (mỗi phần cách nhau bằng 2 dòng xuống hàng \\n\\n):\n"
-            f"**TỔNG QUAN & Ý NGHĨA KHÓA HỌC:** (2-3 câu rõ ràng về trọng tâm và điểm nổi bật)\n\n"
-            f"**MỤC TIÊU ĐẦU RA (CEFR {level}):** (3 gạch đầu dòng kỹ năng đạt được cụ thể)\n\n"
-            f"**PHƯƠNG PHÁP HỌC TẬP VÀ TRỢ LÝ AI:** (1-2 câu về ứng dụng thực hành & AI hỗ trợ)\n\n"
-            f"**ĐỐI TƯỢNG PHÙ HỢP:** (1 câu ngắn gọn)\n\n"
-            f"**LỜI KHUYÊN TỪ GIẢNG VIÊN:** (1 câu truyền cảm hứng)\n\n"
+            f"**TỔNG QUAN NỘI DUNG KHÓA HỌC:** (2-3 câu mô tả trực tiếp trọng tâm và giá trị chuyên môn dựa trên ngữ cảnh)\n\n"
+            f"**MỤC TIÊU ĐẦU RA (CEFR {level}):** (3 gạch đầu dòng kỹ năng và kiến thức cụ thể đạt được)\n\n"
+            f"**PHƯƠNG PHÁP TRIỂN KHAI & THỰC HÀNH:** (1-2 câu mô tả cấu trúc học liệu, bài tập và hỗ trợ AI)\n\n"
+            f"**ĐỐI TƯỢNG PHÙ HỢP:** (1 câu ngắn gọn, khách quan)\n\n"
             f"Hãy viết mạch lạc bằng tiếng Việt, không viết liền tù tì thành một khối văn bản."
         )
         if self.api_key:
@@ -399,8 +402,10 @@ class GeminiLLMProvider(BaseLLMProvider):
             if context_clean else ""
         )
         prompt = (
-            f"Bạn là giảng viên tiếng Anh. Dựa vào khóa học '{course_title}' (CEFR {level}) và tên chương học '{chapter_title}', "
-            f"hãy viết mô tả mục tiêu của chương học này súc tích, rõ ràng (khoảng {'60 - 110' if context_clean else '35 - 60'} từ), có xuống dòng giữa các phần.{context_block}\n\n"
+            f"Bạn là chuyên gia biên soạn giáo trình tiếng Anh. Dựa vào khóa học '{course_title}' (CEFR {level}) và tên chương học '{chapter_title}', "
+            f"hãy viết mô tả nội dung và mục tiêu của chương học này súc tích, khách quan, rõ ràng (khoảng {'60 - 110' if context_clean else '35 - 60'} từ), có xuống dòng giữa các phần.\n"
+            f"QUY TẮC BẮT BUỘC: KHÔNG chào hỏi mở đầu, KHÔNG dùng danh xưng hay đại từ xưng hô trực tiếp ('các em', 'các bạn', 'thầy', 'cô', 'chúng ta', 'mình'). "
+            f"Chỉ mô tả trực tiếp nội dung kiến thức và mục tiêu dựa trên ngữ cảnh; dùng từ trung tính 'người học' hoặc 'học viên' nếu cần.{context_block}\n\n"
             f"Cấu trúc:\n"
             f"🎯 Mục tiêu: ...\n"
             f"📘 Nội dung cốt lõi: ...\n"
@@ -434,12 +439,14 @@ class GeminiLLMProvider(BaseLLMProvider):
             if context_clean else ""
         )
         prompt = (
-            f"Bạn là giảng viên tiếng Anh. Dựa vào khóa học '{course_title}', chương '{chapter_title}' và bài giảng '{lesson_title}' (CEFR {level}), "
-            f"hãy viết phần nội dung trọng tâm và ghi chú cần nhớ cho bài giảng (khoảng {'100 - 180' if context_clean else '50 - 90'} từ), chia thành các gạch đầu dòng rõ ràng.{context_block}\n\n"
+            f"Bạn là chuyên gia biên soạn giáo trình tiếng Anh. Dựa vào khóa học '{course_title}', chương '{chapter_title}' và bài giảng '{lesson_title}' (CEFR {level}), "
+            f"hãy biên soạn phần nội dung trọng tâm và kiến thức cần nhớ cho bài học (khoảng {'100 - 180' if context_clean else '50 - 90'} từ), chia thành các gạch đầu dòng rõ ràng.\n"
+            f"QUY TẮC VĂN PHONG BẮT BUỘC: TUYỆT ĐỐI KHÔNG chào hỏi mở đầu (như 'Chào các em', 'Chào các bạn'), KHÔNG dùng đại từ xưng hô trực tiếp ('các em', 'các bạn', 'thầy', 'cô', 'chúng ta', 'mình', 'tôi'). "
+            f"Đi thẳng vào mô tả nội dung kiến thức bài học theo văn phong tài liệu/giáo trình khách quan dựa trên ngữ cảnh được cung cấp; nếu cần chỉ dùng 'người học' hoặc 'học viên'.{context_block}\n\n"
             f"Bao gồm:\n"
             f"- Khái niệm / Quy tắc chính\n"
             f"- Công thức hoặc cấu trúc kèm ví dụ minh họa chuẩn tiếng Anh + dịch nghĩa\n"
-            f"- Lưu ý quan trọng tránh nhầm lẫn / mẹo ghi nhớ nhanh"
+            f"- Lưu ý quan trọng tránh nhầm lẫn / điểm cần ghi nhớ"
         )
         if self.api_key:
             try:
@@ -768,16 +775,18 @@ class GroqLLMProvider(BaseLLMProvider):
     def generate_course_description(self, title: str, category: str = 'Tiếng Anh', level: str = 'B1', is_free: bool = True, price: float = 0.0, context: str = '', allow_gemini_fallback: bool = True) -> str:
         context_clean = (context or '').strip()
         system_instruction = (
-            "Bạn là chuyên gia giáo dục và thiết kế giáo trình tiếng Anh chuẩn CEFR. "
-            "Nhiệm vụ của bạn là dựa vào tiêu đề khóa học, danh mục, trình độ CEFR và đặc biệt là NGỮ CẢNH / ĐOẠN NHÁP của giảng viên (nếu có) "
-            "để soạn thảo hoặc mở rộng thành bài mô tả khóa học chuyên nghiệp, rõ ràng bằng tiếng Việt. "
-            "Nếu giảng viên có cung cấp ngữ cảnh ban đầu, BẮT BUỘC giữ trọn các ý tưởng, điểm nhấn và nội dung chuyên môn đó rồi mở rộng mạch lạc hơn. "
+            "Bạn là chuyên gia biên soạn tài liệu giáo trình tiếng Anh chuẩn CEFR. "
+            "Nhiệm vụ của bạn là dựa vào tiêu đề khóa học, danh mục, trình độ CEFR và đặc biệt là NGỮ CẢNH / ĐOẠN NHÁP được cung cấp (nếu có) "
+            "để soạn thảo hoặc mở rộng thành mô tả nội dung khóa học khách quan, chuyên nghiệp bằng tiếng Việt. "
+            "Nếu có ngữ cảnh ban đầu, BẮT BUỘC giữ trọn các ý chính, điểm nhấn chuyên môn đó rồi mở rộng mạch lạc hơn. "
+            "QUY TẮC VĂN PHONG BẮT BUỘC: TUYỆT ĐỐI KHÔNG viết lời chào mở đầu (như 'Chào các em', 'Xin chào các bạn', 'Chào mừng...'), "
+            "KHÔNG sử dụng đại từ xưng hô trực tiếp ('các em', 'các bạn', 'thầy', 'cô', 'chúng ta', 'mình', 'tôi'). "
+            "Chỉ mô tả trực tiếp nội dung khóa học một cách trung lập, học thuật; dùng 'người học' hoặc 'học viên' khi cần nhắc đối tượng.\n"
             "BẮT BUỘC cách đoạn rõ ràng bằng 2 dấu xuống dòng (\\n\\n) giữa các phần:\n\n"
-            "**TỔNG QUAN & Ý NGHĨA KHÓA HỌC:** (2-3 câu rõ ràng về trọng tâm bài học)\n\n"
-            f"**MỤC TIÊU ĐẦU RA (CEFR {level}):** (3 gạch đầu dòng kỹ năng đạt được)\n\n"
-            "**PHƯƠNG PHÁP HỌC TẬP & TRỢ LÝ AI:** (1-2 câu về ứng dụng thực hành & AI hỗ trợ)\n\n"
-            "**ĐỐI TƯỢNG PHÙ HỢP:** (1 câu ngắn gọn)\n\n"
-            "**LỜI KHUYÊN TỪ GIẢNG VIÊN:** (1 câu truyền cảm hứng)\n\n"
+            "**TỔNG QUAN NỘI DUNG KHÓA HỌC:** (2-3 câu mô tả trực tiếp trọng tâm và giá trị kiến thức)\n\n"
+            f"**MỤC TIÊU ĐẦU RA (CEFR {level}):** (3 gạch đầu dòng kỹ năng và kiến thức đạt được)\n\n"
+            "**PHƯƠNG PHÁP TRIỂN KHAI & THỰC HÀNH:** (1-2 câu về học liệu, bài tập thực hành & hỗ trợ AI)\n\n"
+            "**ĐỐI TƯỢNG PHÙ HỢP:** (1 câu ngắn gọn, khách quan)\n\n"
             "Tuyệt đối không viết liền tù tì thành một khối văn bản."
         )
 
@@ -817,12 +826,14 @@ class GroqLLMProvider(BaseLLMProvider):
     def generate_chapter_description(self, course_title: str, chapter_title: str, level: str = 'B1', context: str = '', allow_gemini_fallback: bool = True) -> str:
         context_clean = (context or '').strip()
         system_instruction = (
-            "Bạn là giảng viên tiếng Anh. Nhiệm vụ của bạn là viết hoặc mở rộng mô tả mục tiêu của chương học súc tích, rõ ràng, có xuống dòng giữa các phần.\n"
-            "Nếu giảng viên có cung cấp ngữ cảnh/ý tưởng ban đầu, hãy bám sát toàn bộ ý của giảng viên và mở rộng chuyên nghiệp hơn.\n"
+            "Bạn là chuyên gia biên soạn giáo trình tiếng Anh. Nhiệm vụ của bạn là viết hoặc mở rộng mô tả nội dung và mục tiêu của chương học súc tích, khách quan, rõ ràng, có xuống dòng giữa các phần.\n"
+            "Nếu có ngữ cảnh/ý tưởng ban đầu, hãy bám sát toàn bộ ý chính đó và mở rộng chuyên nghiệp hơn.\n"
+            "QUY TẮC VĂN PHONG BẮT BUỘC: KHÔNG chào hỏi mở đầu, KHÔNG dùng danh xưng hay đại từ xưng hô trực tiếp ('các em', 'các bạn', 'thầy', 'cô', 'chúng ta', 'mình', 'tôi'). "
+            "Chỉ mô tả nội dung chương học một cách trung lập; dùng 'người học' hoặc 'học viên' nếu cần.\n"
             "Cấu trúc:\n"
             "🎯 Mục tiêu: Nắm vững bản chất và cấu trúc...\n"
             "📘 Nội dung cốt lõi: ...\n"
-            "💡 Ứng dụng: Tự tin vận dụng vào các bài thi và giao tiếp thực tế."
+            "💡 Ứng dụng: Vận dụng hiệu quả vào bài tập, kỳ thi và tình huống thực tế."
         )
         user_prompt = f"Khóa học: '{course_title}' (CEFR {level})\nChương học: '{chapter_title}'"
         if context_clean:
@@ -854,8 +865,10 @@ class GroqLLMProvider(BaseLLMProvider):
     def generate_lesson_content(self, course_title: str, chapter_title: str, lesson_title: str, level: str = 'B1', context: str = '', allow_gemini_fallback: bool = True) -> str:
         context_clean = (context or '').strip()
         system_instruction = (
-            "Bạn là giảng viên tiếng Anh. Hãy viết hoặc mở rộng nội dung trọng tâm và ghi chú cần nhớ cho bài giảng, chia thành các gạch đầu dòng rõ ràng, dễ học.\n"
-            "Nếu giảng viên có viết sẵn một đoạn ngữ cảnh/dàn ý ban đầu, BẮT BUỘC bám sát đoạn đó, giữ lại ý chính và mở rộng chi tiết hơn kèm công thức, ví dụ tiếng Anh minh họa và lưu ý.\n"
+            "Bạn là chuyên gia biên soạn giáo trình tiếng Anh. Hãy viết hoặc mở rộng nội dung trọng tâm và kiến thức cần nhớ cho bài học, chia thành các gạch đầu dòng rõ ràng, dễ tra cứu.\n"
+            "Nếu có đoạn ngữ cảnh/dàn ý ban đầu, BẮT BUỘC bám sát đoạn đó, giữ lại ý chính và mở rộng chi tiết hơn kèm công thức, ví dụ tiếng Anh minh họa và lưu ý.\n"
+            "QUY TẮC VĂN PHONG BẮT BUỘC: TUYỆT ĐỐI KHÔNG chào hỏi mở đầu (như 'Chào các em', 'Chào các bạn'), KHÔNG dùng đại từ xưng hô trực tiếp ('các em', 'các bạn', 'thầy', 'cô', 'chúng ta', 'mình', 'tôi'). "
+            "Đi thẳng vào mô tả nội dung kiến thức theo văn phong tài liệu giáo trình khách quan; chỉ dùng 'người học' hoặc 'học viên' khi cần nhắc đối tượng.\n"
             "Bao gồm:\n"
             "- Khái niệm / Quy tắc chính\n"
             "- Công thức hoặc cấu trúc kèm ví dụ minh họa\n"
@@ -1419,45 +1432,43 @@ class FallbackMockLLMProvider(BaseLLMProvider):
         context_clean = (context or '').strip()
         fee_info = "Khóa học miễn phí 100%" if is_free or float(price) == 0 else f"Học phí ưu đãi: {int(price):,} VNĐ"
         context_section = (
-            f"\n\n💡 **ĐỊNH HƯỚNG TRỌNG TÂM TỪ GIẢNG VIÊN:**\n{context_clean}"
+            f"\n\n💡 **TRỌNG TÂM NỘI DUNG MỞ RỘNG:**\n{context_clean}"
             if context_clean else ""
         )
 
         return (
-            f"🎯 **TỔNG QUAN & Ý NGHĨA KHÓA HỌC:**\n"
+            f"🎯 **TỔNG QUAN NỘI DUNG KHÓA HỌC:**\n"
             f"Khóa học \"{title_clean}\" thuộc chuyên mục \"{category}\", được xây dựng bám sát khung tham chiếu Châu Âu (CEFR {level}). "
-            f"Chương trình giúp người học nhanh chóng làm chủ kiến thức cốt lõi, tháo gỡ rào cản ngữ pháp và từ vựng để vận dụng thực chiến."
+            f"Chương trình hệ thống hóa kiến thức cốt lõi về ngữ pháp, từ vựng và kỹ năng thực hành tương ứng."
             f"{context_section}\n\n"
             f"🚀 **MỤC TIÊU ĐẦU RA (CEFR {level}):**\n"
             f"- Nắm vững các cấu trúc trọng điểm và vốn từ chuyên sâu xoay quanh chủ đề \"{title_clean}\".\n"
-            f"- Tự tin ứng dụng vào các bài thi chuẩn hóa và tình huống giao tiếp thực tế.\n"
-            f"- Khắc phục các lỗi sai phổ biến và hình thành tư duy phản xạ tiếng Anh tự nhiên.\n\n"
-            f"📚 **PHƯƠNG PHÁP HỌC TẬP VÀ TRỢ LÝ AI:**\n"
-            f"Học lý thuyết qua video sinh động, kết hợp làm bài tập trắc nghiệm tương tác và nhận phản hồi, chấm điểm cá nhân hóa tức thì từ Trợ lý AI 24/7.\n\n"
+            f"- Ứng dụng thành thạo vào bài tập, đề thi chuẩn hóa và tình huống giao tiếp thực tế.\n"
+            f"- Hạn chế các lỗi sai phổ biến và hình thành phản xạ sử dụng tiếng Anh chuẩn xác.\n\n"
+            f"📚 **PHƯƠNG PHÁP TRIỂN KHAI & THỰC HÀNH:**\n"
+            f"Kết hợp bài giảng video, tài liệu đính kèm, bài tập trắc nghiệm tương tác và phản hồi tự động từ hệ thống AI.\n\n"
             f"👥 **ĐỐI TƯỢNG PHÙ HỢP:**\n"
-            f"Học viên ở trình độ {level} cần củng cố kiến thức, luyện thi và nâng cao năng lực tiếng Anh ({fee_info}).\n\n"
-            f"⭐ **LỜI KHUYÊN TỪ GIẢNG VIÊN:**\n"
-            f"Hãy duy trì thói quen học tập và tương tác đều đặn cùng AI mỗi ngày để đạt kết quả đột phá!"
+            f"Học viên ở trình độ {level} có nhu cầu củng cố kiến thức, luyện thi và nâng cao năng lực tiếng Anh ({fee_info})."
         )
 
     def generate_chapter_description(self, course_title: str, chapter_title: str, level: str = 'B1', context: str = '') -> str:
         context_clean = (context or '').strip()
-        extra = f"\n📘 **Nội dung trọng tâm (mở rộng từ gợi ý):** {context_clean}\n" if context_clean else "\n"
+        extra = f"\n📘 **Nội dung trọng tâm:** {context_clean}\n" if context_clean else "\n"
         return (
-            f"🎯 **Mục tiêu chương:** Giúp học viên nắm vững bản chất, quy tắc và cách ứng dụng của '{chapter_title}' theo chuẩn CEFR {level}."
+            f"🎯 **Mục tiêu chương:** Giúp người học nắm vững bản chất, quy tắc và cách ứng dụng của '{chapter_title}' theo chuẩn CEFR {level}."
             f"{extra}\n"
-            f"💡 **Ứng dụng thực tế:** Xây dựng nền tảng vững chắc để tự tin giải quyết các dạng bài tập và tình huống giao tiếp liên quan."
+            f"💡 **Ứng dụng thực tế:** Xây dựng nền tảng vững chắc để xử lý hiệu quả các dạng bài tập và tình huống giao tiếp liên quan."
         )
 
     def generate_lesson_content(self, course_title: str, chapter_title: str, lesson_title: str, level: str = 'B1', context: str = '') -> str:
         context_clean = (context or '').strip()
-        extra = f"- **Ý chính giảng viên nhấn mạnh:** {context_clean}\n" if context_clean else ""
+        extra = f"- **Trọng tâm mở rộng:** {context_clean}\n" if context_clean else ""
         return (
-            f"📌 **Trọng tâm bài giảng '{lesson_title}':**\n"
+            f"📌 **Trọng tâm bài học '{lesson_title}':**\n"
             f"{extra}"
-            f"- **Quy tắc cốt lõi:** Nắm vững cấu trúc và ngữ cảnh sử dụng chuẩn xác.\n"
-            f"- **Ví dụ điển hình:** Phân tích các mẫu câu và bài tập thường gặp ở cấp độ {level}.\n"
-            f"- **Lưu ý ghi nhớ:** Tránh nhầm lẫn các trường hợp ngoại lệ trong quá trình làm bài và giao tiếp."
+            f"- **Quy tắc cốt lõi:** Hệ thống hóa cấu trúc và ngữ cảnh sử dụng chuẩn xác.\n"
+            f"- **Ví dụ điển hình:** Phân tích các mẫu câu và dạng bài tập thường gặp ở cấp độ {level}.\n"
+            f"- **Lưu ý ghi nhớ:** Phân biệt rõ các trường hợp ngoại lệ nhằm tránh nhầm lẫn khi làm bài và giao tiếp."
         )
 
     def analyze_question(self, question_data: Dict[str, Any]) -> Dict[str, Any]:

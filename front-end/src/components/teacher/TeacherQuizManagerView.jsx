@@ -3,12 +3,14 @@ import { assessmentAPI, courseAPI } from '../../services/api';
 import Pagination from '../common/Pagination';
 import ConfirmModal from '../common/ConfirmModal';
 import TeacherManualQuizModal from './TeacherManualQuizModal';
+import { cleanCourseTitle } from '../../utils/media';
 
 export default function TeacherQuizManagerView({ user, onOpenQuizImport }) {
   const [quizzes, setQuizzes] = useState([]);
   const [courses, setCourses] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [selectedQuizType, setSelectedQuizType] = useState('ALL');
+  const [selectedCourseId, setSelectedCourseId] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 8;
@@ -86,8 +88,14 @@ export default function TeacherQuizManagerView({ user, onOpenQuizImport }) {
 
       const isTeacher = currentUser?.role === 'TEACHER';
 
+      const baseParams = {
+        ...(isTeacher ? { my_quizzes: 'true' } : {}),
+        page: 1,
+        page_size: 100,
+      };
+
       const [quizzesRes, coursesRes] = await Promise.allSettled([
-        assessmentAPI.getQuizzes(isTeacher ? { my_quizzes: 'true' } : {}),
+        assessmentAPI.getQuizzes(baseParams),
         courseAPI.getTeachingCourses(),
       ]);
 
@@ -100,19 +108,37 @@ export default function TeacherQuizManagerView({ user, onOpenQuizImport }) {
       }
 
       if (quizzesRes.status === 'fulfilled' && quizzesRes.value.data) {
-        let list = quizzesRes.value.data.results || quizzesRes.value.data.data?.results || quizzesRes.value.data.data || quizzesRes.value.data || [];
-        if (Array.isArray(list)) {
-          // Lọc chính xác đề thi do giáo viên đang đăng nhập tạo hoặc thuộc khóa học của giáo viên
-          if (isTeacher && currentUser) {
-            const teacherCourseIds = new Set(cList.map((c) => String(c.id)));
-            list = list.filter((q) =>
-              String(q.created_by) === String(currentUser.id) ||
-              q.creator_name === currentUser.full_name ||
-              (q.course && teacherCourseIds.has(String(q.course)))
-            );
+        const firstPayload = quizzesRes.value.data;
+        let list = firstPayload.results || firstPayload.data?.results || firstPayload.data || firstPayload || [];
+        if (!Array.isArray(list)) list = [];
+
+        const totalPages = Number(firstPayload.total_pages || 1);
+        if (totalPages > 1) {
+          const restRequests = [];
+          for (let page = 2; page <= totalPages; page++) {
+            restRequests.push(assessmentAPI.getQuizzes({ ...baseParams, page }));
           }
-          setQuizzes(list);
+          const restResponses = await Promise.allSettled(restRequests);
+          restResponses.forEach((res) => {
+            if (res.status === 'fulfilled' && res.value.data) {
+              const pList = res.value.data.results || res.value.data.data?.results || res.value.data.data || [];
+              if (Array.isArray(pList)) {
+                list = [...list, ...pList];
+              }
+            }
+          });
         }
+
+        // Lọc chính xác đề thi do giáo viên đang đăng nhập tạo hoặc thuộc khóa học của giáo viên
+        if (isTeacher && currentUser) {
+          const teacherCourseIds = new Set(cList.map((c) => String(c.id)));
+          list = list.filter((q) =>
+            String(q.created_by) === String(currentUser.id) ||
+            q.creator_name === currentUser.full_name ||
+            (q.course && teacherCourseIds.has(String(q.course)))
+          );
+        }
+        setQuizzes(list);
       }
     } catch (err) {
       console.warn('Could not load quizzes for teacher:', err);
@@ -433,8 +459,60 @@ export default function TeacherQuizManagerView({ user, onOpenQuizImport }) {
     });
   };
 
+  // Danh sách khóa học để lọc đề thi của giảng viên
+  const teacherCourseOptions = (() => {
+    const map = new Map();
+    const addCourse = (rawId, rawTitle) => {
+      const idStr = rawId ? String(rawId) : '';
+      const cleanTitle = rawTitle ? cleanCourseTitle(rawTitle).trim() : '';
+      if (!idStr && !cleanTitle) return;
+      const key = idStr ? idStr.toLowerCase() : cleanTitle.toLowerCase();
+      if (!map.has(key)) {
+        map.set(key, {
+          id: idStr || cleanTitle,
+          title: cleanTitle || 'Khóa học',
+          count: 0,
+        });
+      }
+    };
+
+    courses.forEach((c) => addCourse(c.id, c.title));
+    quizzes.forEach((q) => {
+      if (q.course || q.course_id || q.course_title) {
+        addCourse(q.course || q.course_id, q.course_title);
+      }
+    });
+
+    return Array.from(map.values())
+      .map((opt) => {
+        const optIdLow = String(opt.id).toLowerCase();
+        const optTitleLow = cleanCourseTitle(opt.title).toLowerCase().trim();
+        const count = quizzes.filter((q) => {
+          const qCid = (q.course || q.course_id) ? String(q.course || q.course_id).toLowerCase() : '';
+          const qTitle = q.course_title ? cleanCourseTitle(q.course_title).toLowerCase().trim() : '';
+          return (qCid && qCid === optIdLow) || (qTitle && qTitle === optTitleLow);
+        }).length;
+        return { ...opt, count };
+      })
+      .sort((a, b) => b.count - a.count || a.title.localeCompare(b.title));
+  })();
+
+  const publicQuizzesCount = quizzes.filter((q) => !(q.course || q.course_id || q.course_title)).length;
+
   // Lọc đề thi
   const filteredQuizzes = quizzes.filter((q) => {
+    if (selectedCourseId === 'PUBLIC') {
+      if (q.course || q.course_id || q.course_title) return false;
+    } else if (selectedCourseId !== 'ALL') {
+      const selectedOpt = teacherCourseOptions.find((c) => String(c.id) === String(selectedCourseId));
+      const selIdLow = String(selectedCourseId).toLowerCase();
+      const selTitleLow = selectedOpt ? cleanCourseTitle(selectedOpt.title).toLowerCase().trim() : selIdLow;
+      const qCid = (q.course || q.course_id) ? String(q.course || q.course_id).toLowerCase() : '';
+      const qTitle = q.course_title ? cleanCourseTitle(q.course_title).toLowerCase().trim() : '';
+      const matched = (qCid && qCid === selIdLow) || (qTitle && qTitle === selTitleLow);
+      if (!matched) return false;
+    }
+
     if (selectedQuizType !== 'ALL') {
       if (selectedQuizType === 'PRACTICE' && q.quiz_type && q.quiz_type !== 'PRACTICE') return false;
       if (selectedQuizType !== 'PRACTICE' && q.quiz_type !== selectedQuizType) return false;
@@ -533,27 +611,82 @@ export default function TeacherQuizManagerView({ user, onOpenQuizImport }) {
           ))}
         </div>
 
-        {/* Search Input */}
-        <div style={{ position: 'relative', minWidth: '260px' }}>
-          <i className="fa-solid fa-magnifying-glass" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', fontSize: '0.85rem' }}></i>
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setCurrentPage(1);
-            }}
-            placeholder="Tìm theo tên đề, khóa học..."
-            style={{
-              width: '100%',
-              padding: '8px 12px 8px 34px',
-              borderRadius: 'var(--radius-md)',
-              border: '1px solid var(--border-color)',
-              fontSize: '0.85rem',
-              backgroundColor: 'var(--bg-surface)',
-              color: 'var(--text-main)',
-            }}
-          />
+        {/* Course Filter Dropdown & Search Input */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', flex: '1 1 auto', justifyContent: 'flex-end' }}>
+          {(teacherCourseOptions.length > 0 || publicQuizzesCount > 0) && (
+            <div style={{ position: 'relative', minWidth: '230px', maxWidth: '330px', flex: '1 1 230px' }}>
+              <i
+                className="fa-solid fa-graduation-cap"
+                style={{
+                  position: 'absolute',
+                  left: '11px',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  color: '#0284c7',
+                  fontSize: '0.84rem',
+                  pointerEvents: 'none',
+                }}
+              ></i>
+              <select
+                value={selectedCourseId}
+                onChange={(e) => {
+                  setSelectedCourseId(e.target.value);
+                  setCurrentPage(1);
+                }}
+                aria-label="Lọc đề thi theo khóa học"
+                style={{
+                  width: '100%',
+                  padding: '8px 28px 8px 32px',
+                  borderRadius: 'var(--radius-md)',
+                  border: selectedCourseId !== 'ALL' ? '1.5px solid #0284c7' : '1px solid var(--border-color)',
+                  fontSize: '0.84rem',
+                  fontWeight: selectedCourseId !== 'ALL' ? '700' : '600',
+                  backgroundColor: selectedCourseId !== 'ALL' ? '#f0f9ff' : 'var(--bg-surface)',
+                  color: 'var(--text-main)',
+                  cursor: 'pointer',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                <option value="ALL">Tất cả khóa học ({quizzes.length} đề)</option>
+                {publicQuizzesCount > 0 && (
+                  <option value="PUBLIC">Đề thi tự do / Chung ({publicQuizzesCount} đề)</option>
+                )}
+                {teacherCourseOptions.length > 0 && (
+                  <optgroup label="Khóa học phụ trách">
+                    {teacherCourseOptions.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.title} ({c.count} đề)
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+            </div>
+          )}
+
+          {/* Search Input */}
+          <div style={{ position: 'relative', minWidth: '240px', flex: '0 1 270px' }}>
+            <i className="fa-solid fa-magnifying-glass" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', fontSize: '0.85rem' }}></i>
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="Tìm theo tên đề, khóa học..."
+              style={{
+                width: '100%',
+                padding: '8px 12px 8px 34px',
+                borderRadius: 'var(--radius-md)',
+                border: '1px solid var(--border-color)',
+                fontSize: '0.85rem',
+                backgroundColor: 'var(--bg-surface)',
+                color: 'var(--text-main)',
+                boxSizing: 'border-box',
+              }}
+            />
+          </div>
         </div>
       </div>
 
