@@ -411,3 +411,259 @@ class MyQuizAttemptsAPIView(APIView):
         serializer = QuizAttemptListSerializer(page, many=True)
 
         return paginator.get_paginated_response(serializer.data)
+
+
+# ==================== AI PHÂN TÍCH LỖI SAI TRẮC NGHIỆM (PHỤC VỤ LUYỆN NÓI & ÔN TẬP) ====================
+
+class StudentMistakeAnalysisAPIView(APIView):
+    """
+    API Endpoint: Trích xuất và phân tích các câu trả lời sai chưa được khắc phục của học viên.
+    Đọc chi tiết câu hỏi sai, đáp án học viên chọn, đáp án đúng và kết quả phân tích AI (QuestionAIAnalysis)
+    để phục vụ chủ đề 'Khắc phục lỗi sai' trong Phòng luyện phát âm AI và các tính năng ôn tập.
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from apps.learning.models import Enrollment
+        from apps.assessments.models import StudentAnswer, QuizAttempt
+        from apps.ai.services import QuestionAnalysisAIService
+
+        student = request.user
+        has_enrolled_courses = Enrollment.objects.filter(student=student).exists()
+        has_quiz_attempts = QuizAttempt.objects.filter(student=student).exists()
+
+        wrong_answers = StudentAnswer.objects.filter(
+            attempt__student=student,
+            is_correct=False,
+            is_resolved=False
+        ).select_related(
+            'question',
+            'selected_option',
+            'attempt__quiz',
+            'question__ai_analysis'
+        ).prefetch_related('question__options').order_by('-created_at')
+
+        topic_vi_map = {
+            'Present Continuous': 'Thì hiện tại tiếp diễn',
+            'Present Progressive': 'Thì hiện tại tiếp diễn',
+            'Present Simple': 'Thì hiện tại đơn',
+            'Present Simple vs. Present Continuous': 'Phân biệt Thì hiện tại đơn & Hiện tại tiếp diễn',
+            'Present Perfect': 'Thì hiện tại hoàn thành',
+            'Present Perfect Continuous': 'Thì hiện tại hoàn thành tiếp diễn',
+            'Past Simple': 'Thì quá khứ đơn',
+            'Past Continuous': 'Thì quá khứ tiếp diễn',
+            'Past Perfect': 'Thì quá khứ hoàn thành',
+            'Future Simple': 'Thì tương lai đơn',
+            'Relative Clauses': 'Mệnh đề quan hệ',
+            'Conditionals': 'Câu điều kiện',
+            'Passive Voice': 'Thể bị động',
+            'Reported Speech': 'Câu gián tiếp / tường thuật',
+            'Modal Verbs': 'Động từ khuyết thiếu',
+            'Prepositions': 'Giới từ',
+            'Articles': 'Mạo từ',
+            'Gerunds and Infinitives': 'Danh động từ & Động từ nguyên mẫu',
+            'Subject-Verb Agreement': 'Sự hòa hợp Chủ ngữ & Động từ',
+            'Comparatives and Superlatives': 'So sánh hơn & So sánh nhất',
+        }
+
+        def get_canonical_topic(raw_topic: str) -> str:
+            if not raw_topic:
+                return 'Ngữ pháp chung'
+            t = str(raw_topic).strip()
+            tl = t.lower()
+            if 'vs' in tl or 'versus' in tl:
+                if 'present simple' in tl and ('continuous' in tl or 'progressive' in tl):
+                    return 'Present Simple vs. Present Continuous'
+                return t
+            if 'passive' in tl:
+                return 'Passive Voice'
+            if 'continuous' in tl or 'progressive' in tl:
+                if 'past' in tl:
+                    return 'Past Continuous'
+                if 'present perfect' in tl:
+                    return 'Present Perfect Continuous'
+                if 'future' in tl:
+                    return 'Future Continuous'
+                return 'Present Continuous'
+            if 'present perfect' in tl:
+                return 'Present Perfect'
+            if 'past perfect' in tl:
+                return 'Past Perfect'
+            if 'present simple' in tl or 'simple present' in tl or tl == 'present tense':
+                return 'Present Simple'
+            if 'past simple' in tl or 'simple past' in tl or tl == 'past tense':
+                return 'Past Simple'
+            if 'future' in tl and ('simple' in tl or 'will' in tl or 'going to' in tl):
+                return 'Future Simple'
+            if 'subject' in tl and 'verb' in tl:
+                return 'Subject-Verb Agreement'
+            if 'condition' in tl:
+                return 'Conditionals'
+            if 'relative' in tl:
+                return 'Relative Clauses'
+            if 'reported speech' in tl or 'indirect speech' in tl:
+                return 'Reported Speech'
+            if 'modal' in tl:
+                return 'Modal Verbs'
+            if 'gerund' in tl or 'infinitive' in tl:
+                return 'Gerunds and Infinitives'
+            if 'preposition' in tl:
+                return 'Prepositions'
+            if 'article' in tl:
+                return 'Articles'
+            if 'comparative' in tl or 'superlative' in tl:
+                return 'Comparatives and Superlatives'
+            return t
+
+        grouped_answers = {}
+        for ans in wrong_answers:
+            q_id = str(ans.question.id)
+            grouped_answers.setdefault(q_id, []).append(ans)
+
+        mistakes_list = []
+        topics_counter = {}
+
+        for ans_group in grouped_answers.values():
+            latest_ans = ans_group[0]
+            repeat_count = len(ans_group)
+            all_mistake_ids = [str(a.id) for a in ans_group]
+
+            q = latest_ans.question
+            ai = getattr(q, 'ai_analysis', None)
+            if not ai:
+                try:
+                    ai = QuestionAnalysisAIService.analyze_and_store_question(q)
+                except Exception:
+                    ai = None
+
+            topic = ai.topic if ai else (q.skill or 'Ngữ pháp chung')
+            canonical_topic = get_canonical_topic(topic)
+            topic_vi = topic_vi_map.get(canonical_topic, topic_vi_map.get(topic, ''))
+            sub_topic = ai.sub_topic if ai else ''
+            difficulty = ai.difficulty if ai else q.level
+            reason = ai.reason if ai else (q.explanation or '')
+
+            options_data = [
+                {
+                    'id': str(opt.id),
+                    'content': opt.content,
+                    'is_correct': opt.is_correct
+                }
+                for opt in q.options.all().order_by('order_index')
+            ]
+            correct_opt = next((opt['content'] for opt in options_data if opt['is_correct']), '')
+            student_opt = latest_ans.selected_option.content if latest_ans.selected_option else latest_ans.text_answer
+
+            if canonical_topic not in topics_counter:
+                topics_counter[canonical_topic] = {
+                    'topic': canonical_topic,
+                    'canonical_topic': canonical_topic,
+                    'topic_vi': topic_vi,
+                    'sub_topics': set(),
+                    'raw_topics': set(),
+                    'mistake_ids': [],
+                    'count': 0,
+                    'sample_reason': reason,
+                    'difficulty': difficulty or 'B1',
+                }
+            topics_counter[canonical_topic]['count'] += 1
+            topics_counter[canonical_topic]['raw_topics'].add(topic)
+            topics_counter[canonical_topic]['mistake_ids'].extend(all_mistake_ids)
+            if sub_topic:
+                topics_counter[canonical_topic]['sub_topics'].add(sub_topic)
+            if not topics_counter[canonical_topic]['sample_reason'] and reason:
+                topics_counter[canonical_topic]['sample_reason'] = reason
+
+            mistakes_list.append({
+                'id': str(latest_ans.id),
+                'mistake_id': str(latest_ans.id),
+                'all_ids': all_mistake_ids,
+                'repeat_count': repeat_count,
+                'question_id': str(q.id),
+                'question_content': q.content,
+                'question_text': q.content,
+                'quiz_title': latest_ans.attempt.quiz.title,
+                'student_choice': student_opt,
+                'student_selected': student_opt,
+                'correct_choice': correct_opt,
+                'correct_answer': correct_opt,
+                'options': options_data,
+                'topic': topic,
+                'canonical_topic': canonical_topic,
+                'topic_vi': topic_vi,
+                'sub_topic': sub_topic,
+                'difficulty': difficulty,
+                'reason': reason,
+                'attempted_at': latest_ans.created_at.strftime('%d/%m/%Y %H:%M'),
+                'attempt_date': latest_ans.created_at.strftime('%d/%m/%Y %H:%M'),
+            })
+
+        weak_topics_summary = [
+            {
+                'topic': t_info['topic'],
+                'canonical_topic': t_info['canonical_topic'],
+                'topic_vi': t_info['topic_vi'],
+                'count': t_info['count'],
+                'sub_topics': list(t_info['sub_topics']),
+                'sub_topic': ", ".join(list(t_info['sub_topics'])[:3]),
+                'raw_topics': list(t_info['raw_topics']),
+                'all_mistake_ids': t_info['mistake_ids'],
+                'sample_reason': t_info['sample_reason'],
+                'difficulty': t_info['difficulty'],
+            }
+            for t_info in topics_counter.values()
+        ]
+        weak_topics_summary.sort(key=lambda x: x['count'], reverse=True)
+
+        return success_response(
+            data={
+                'has_enrolled_courses': has_enrolled_courses,
+                'has_quiz_attempts': has_quiz_attempts,
+                'total_mistakes': len(mistakes_list),
+                'mistakes': mistakes_list,
+                'weak_topics': weak_topics_summary,
+                'weak_topics_summary': weak_topics_summary,
+            },
+            message="Lấy danh sách lỗi sai và phân tích thành công!"
+        )
+
+
+class ResolveStudentMistakeAPIView(APIView):
+    """
+    API Endpoint: Đánh dấu câu hỏi sai đã được học viên khắc phục (đơn lẻ hoặc hàng loạt).
+    """
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, mistake_id=None):
+        from apps.assessments.models import StudentAnswer
+
+        target_ids = []
+        if mistake_id:
+            target_ids.append(mistake_id)
+
+        body_ids = request.data.get('mistake_ids', []) if isinstance(request.data, dict) else []
+        if isinstance(body_ids, list):
+            target_ids.extend(body_ids)
+
+        target_ids = list(set(target_ids))
+        if not target_ids:
+            return error_response(
+                message="Vui lòng cung cấp mã câu hỏi sai cần đánh dấu.",
+                status_code=status.HTTP_400_BAD_REQUEST
+            )
+
+        updated = StudentAnswer.objects.filter(
+            id__in=target_ids,
+            attempt__student=request.user
+        ).update(is_resolved=True)
+
+        if updated > 0:
+            return success_response(
+                data={"resolved_count": updated, "resolved": True},
+                message=f"Đã đánh dấu khắc phục thành công {updated} câu hỏi sai!",
+                status_code=status.HTTP_200_OK
+            )
+        return error_response(
+            message="Không tìm thấy câu trả lời tương ứng hoặc đã được khắc phục.",
+            status_code=status.HTTP_404_NOT_FOUND
+        )

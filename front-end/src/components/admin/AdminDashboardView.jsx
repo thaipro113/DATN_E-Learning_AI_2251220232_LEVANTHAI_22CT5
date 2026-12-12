@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import logoImg from '../../assets/Logo_TL_English.png';
-import { authAPI, courseAPI, assessmentAPI, aiAPI, learningAPI, quizImportAPI, recommendationAPI } from '../../services/api';
+import { authAPI, courseAPI, assessmentAPI, aiAPI, learningAPI, quizImportAPI } from '../../services/api';
 import ConfirmModal from '../common/ConfirmModal';
 import Pagination from '../common/Pagination';
 import AdminFlashcardManager from './AdminFlashcardManager';
@@ -27,7 +27,6 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
   const [certificates, setCertificates] = useState([]);
   const [aiSessions, setAiSessions] = useState([]);
   const [importBatches, setImportBatches] = useState([]);
-  const [skillGaps, setSkillGaps] = useState([]);
   const [aiAnalyses, setAiAnalyses] = useState([]);
   const [selectedAnalysis, setSelectedAnalysis] = useState(null);
   const [analysisSearch, setAnalysisSearch] = useState('');
@@ -146,7 +145,6 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
         certsRes,
         sessionsRes,
         batchesRes,
-        skillsRes,
         analysesRes,
       ] = await Promise.allSettled([
         authAPI.getUsers(),
@@ -156,7 +154,6 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
         learningAPI.getMyCertificates(),
         aiAPI.getSessions(),
         quizImportAPI.getBatches(),
-        recommendationAPI.getSkillGaps(),
         aiAPI.getQuestionAnalyses(),
       ]);
 
@@ -193,11 +190,6 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
       if (batchesRes.status === 'fulfilled' && batchesRes.value.data) {
         const bList = batchesRes.value.data.data || batchesRes.value.data.results || batchesRes.value.data || [];
         if (Array.isArray(bList)) setImportBatches(bList);
-      }
-
-      if (skillsRes.status === 'fulfilled' && skillsRes.value.data) {
-        const skList = skillsRes.value.data.data || skillsRes.value.data.results || skillsRes.value.data || [];
-        if (Array.isArray(skList)) setSkillGaps(skList);
       }
 
       if (analysesRes.status === 'fulfilled' && analysesRes.value.data) {
@@ -1363,7 +1355,7 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                       {importBatches.length} đợt import
                     </div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '4px' }}>
-                      {skillGaps.length || 6} phân tích lỗ hổng kỹ năng CEFR
+                      {aiAnalyses.length} phân tích câu hỏi AI chuyên sâu
                     </div>
                   </div>
                   <div

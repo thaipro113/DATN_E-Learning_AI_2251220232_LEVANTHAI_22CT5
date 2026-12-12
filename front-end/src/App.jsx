@@ -8,9 +8,7 @@ import ContinueLearningSection from './components/student/ContinueLearningSectio
 import CourseCatalogView from './components/student/CourseCatalogView';
 import MyLearningView from './components/student/MyLearningView';
 import QuizExamView from './components/student/QuizExamView';
-import AdaptivePathView from './components/student/AdaptivePathView';
 import AISpeakingPracticeView from './components/student/AISpeakingPracticeView';
-import SkillGapsView from './components/student/SkillGapsView';
 import TeacherDashboardView from './components/teacher/TeacherDashboardView';
 import TeacherQuizManagerView from './components/teacher/TeacherQuizManagerView';
 import FloatingAITutor from './components/student/FloatingAITutor';
@@ -37,7 +35,7 @@ import { syncFlashcardsFromDatabase } from './utils/flashcardStorage';
 import Footer from './components/common/Footer';
 import FloatingContactWidget from './components/common/FloatingContactWidget';
 import { cleanCourseTitle } from './utils/media';
-import { authAPI, recommendationAPI, courseAPI, learningAPI, assessmentAPI, aiAPI, saveUserInfoSafely } from './services/api';
+import { authAPI, courseAPI, learningAPI, assessmentAPI, aiAPI, saveUserInfoSafely } from './services/api';
 
 export default function App() {
   // Phân tích URL hash (hỗ trợ cả các tab chính, /courses/:slug và /payment-result?vnp_...)
@@ -150,13 +148,9 @@ export default function App() {
   }, []);
 
   // Dữ liệu SỐNG từ Database PostgreSQL
-  const [learningPath, setLearningPath] = useState(null);
-  const [skillGaps, setSkillGaps] = useState([]);
-  const [recommendations, setRecommendations] = useState([]);
   const [courses, setCourses] = useState([]);
   const [myCourses, setMyCourses] = useState([]);
   const [myAttempts, setMyAttempts] = useState([]);
-  const [studentMistakes, setStudentMistakes] = useState({ total_mistakes: 0, weak_topics: [], mistakes: [] });
   const [aiSessions, setAiSessions] = useState([]);
 
   // Đồng bộ Hash URL và ngắt phát âm Speech Synthesis khi tab thay đổi
@@ -191,26 +185,13 @@ export default function App() {
   // Fetch toàn bộ dữ liệu thật từ Backend API
   const fetchAllLiveData = async () => {
     try {
-      const [pathRes, gapsRes, recsRes, coursesRes, myCoursesRes, attemptsRes, mistakesRes, aiRes] = await Promise.allSettled([
-        recommendationAPI.getMyLearningPath(),
-        recommendationAPI.getSkillGaps(),
-        recommendationAPI.getRecommendedCourses(),
+      const [coursesRes, myCoursesRes, attemptsRes, aiRes] = await Promise.allSettled([
         courseAPI.getCourses({ page_size: 100 }),
         learningAPI.getMyCourses(),
         assessmentAPI.getMyAttempts(),
-        recommendationAPI.getStudentMistakes(),
         aiAPI.getSessions(),
       ]);
 
-      if (pathRes.status === 'fulfilled' && pathRes.value.data?.data) {
-        setLearningPath(pathRes.value.data.data);
-      }
-      if (gapsRes.status === 'fulfilled' && gapsRes.value.data?.data) {
-        setSkillGaps(gapsRes.value.data.data);
-      }
-      if (recsRes.status === 'fulfilled' && recsRes.value.data?.data) {
-        setRecommendations(recsRes.value.data.data);
-      }
       if (coursesRes.status === 'fulfilled' && coursesRes.value.data) {
         const resList = coursesRes.value.data.results || coursesRes.value.data.data?.results || coursesRes.value.data.data || coursesRes.value.data;
         if (Array.isArray(resList)) {
@@ -229,10 +210,6 @@ export default function App() {
       }
       if (attemptsRes.status === 'fulfilled' && attemptsRes.value.data?.data) {
         setMyAttempts(attemptsRes.value.data.data);
-      }
-      if (mistakesRes.status === 'fulfilled' && mistakesRes.value.data) {
-        const mData = mistakesRes.value.data.data || mistakesRes.value.data;
-        setStudentMistakes(mData);
       }
       if (aiRes.status === 'fulfilled' && aiRes.value.data) {
         const aList = aiRes.value.data.results || aiRes.value.data.data?.results || aiRes.value.data.data || aiRes.value.data;
@@ -915,7 +892,6 @@ export default function App() {
             onNavigate={handleSelectTab}
             myCourses={myCourses}
             myAttempts={myAttempts}
-            skillGaps={skillGaps}
           />
         )}
 
@@ -985,11 +961,8 @@ export default function App() {
                     <HeroBanner user={user} onExploreClick={() => setCurrentTab('courses')} />
                     <StudentBentoDashboard
                       user={user}
-                      learningPath={learningPath}
-                      skillGaps={skillGaps}
                       myCourses={myCourses}
                       myAttempts={myAttempts}
-                      studentMistakes={studentMistakes}
                       aiSessions={aiSessions}
                       onSelectTab={handleSelectTab}
                       onNavigateToLearning={handleNavigateToLearning}
@@ -1006,7 +979,6 @@ export default function App() {
                     )}
                     <RecommendedCoursesSection
                       courses={courses}
-                      recommendations={recommendations}
                       myCourses={myCourses}
                       onEnroll={handleEnrollCourse}
                       onSelectCourse={handleOpenCourseDetail}

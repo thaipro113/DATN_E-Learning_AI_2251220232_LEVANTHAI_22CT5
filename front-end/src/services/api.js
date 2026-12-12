@@ -139,6 +139,9 @@ export const assessmentAPI = {
   submitAttempt: (attemptId, answers) => apiClient.post(`assessments/attempts/${attemptId}/submit/`, { answers }),
   getAttemptResult: (attemptId) => apiClient.get(`assessments/attempts/${attemptId}/results/`),
   getMyAttempts: () => apiClient.get('assessments/my-attempts/'),
+  getMyMistakes: () => apiClient.get('assessments/my-mistakes/'),
+  resolveMistake: (mistakeId) => apiClient.post(`assessments/my-mistakes/${mistakeId}/resolve/`),
+  resolveBatchMistakes: (mistakeIds) => apiClient.post('assessments/my-mistakes/resolve/', { mistake_ids: mistakeIds }),
 };
 
 export const aiAPI = {
@@ -172,42 +175,6 @@ export const aiAPI = {
   generateIPA: (text, mode = 'SENTENCE', accent = 'US', context = '') =>
     apiClient.post('ai/ipa/generate/', { text, mode, accent, context }),
 };
-
-export const recommendationAPI = {
-  getMyLearningPath: () => apiClient.get('recommendations/my-learning-path/'),
-  generateLearningPath: (targetLevel, goalDescription) =>
-    apiClient.post('recommendations/generate-path/', { target_level: targetLevel, goal_description: goalDescription }),
-  completeStep: (stepId) => apiClient.patch(`recommendations/steps/${stepId}/complete/`),
-  getSkillGaps: () => apiClient.get('recommendations/skill-gaps/'),
-  getRecommendedCourses: () => apiClient.get('recommendations/courses/'),
-  dismissRecommendation: (recommendationId) =>
-    apiClient.post(`recommendations/courses/${recommendationId}/dismiss/`),
-  // Lấy chi tiết lỗi sai khi làm trắc nghiệm & phân tích học thuật từ AI
-  getStudentMistakes: () => apiClient.get('recommendations/mistakes/'),
-  // Xóa / Đánh dấu lỗi sai đã được học viên luyện tập khắc phục
-  resolveMistake: (mistakeId) => apiClient.post(`recommendations/mistakes/${mistakeId}/resolve/`),
-  resolveBatchMistakes: (mistakeIds) => apiClient.post('recommendations/mistakes/resolve/', { mistake_ids: mistakeIds }),
-  // AI Luyện tập điểm yếu & Lỗi sai: Sinh câu hỏi mới toanh bám sát lỗi sai
-  generateWeakTopicQuiz: (topic, subTopic = '', level = 'B1', quantity = 5, topics = []) => {
-    if (typeof topic === 'object' && topic !== null) {
-      return apiClient.post('recommendations/weak-topics/generate-quiz/', topic);
-    }
-    return apiClient.post('recommendations/weak-topics/generate-quiz/', {
-      topic,
-      sub_topic: subTopic,
-      topics,
-      level,
-      quantity,
-    });
-  },
-  // AI Course Recommendation Wizard 4 bước
-  recommendCoursesWizard: (wizardData) =>
-    apiClient.post('recommendations/courses/wizard-recommend/', wizardData),
-  // AI Personalized Roadmap Generator
-  generateRoadmap: (data) => apiClient.post('ai/roadmap/generate/', data),
-};
-
-
 
 export const quizImportAPI = {
   uploadBatch: (formData) =>

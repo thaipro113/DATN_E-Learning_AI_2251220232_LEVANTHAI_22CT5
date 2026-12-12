@@ -135,10 +135,13 @@ class GeminiLLMProvider(BaseLLMProvider):
     qua chuẩn REST API (không phụ thuộc SDK ngoài, tương thích mọi loại API Key).
     """
 
-    def __init__(self, api_key: str, model: str = 'gemini-3.5-flash-lite'):
+    def __init__(self, api_key: str, model: str = 'gemini-2.5-flash'):
         self.api_key = (api_key or '').strip()
-        self.model = model
-        self.fallback_models = [model] + [m for m in ['gemini-3.5-flash-lite', 'gemini-3.5-flash'] if m != model]
+        valid_defaults = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite']
+        # Chuẩn hóa nếu code cũ truyền tên model không tồn tại trên v1beta REST
+        resolved_model = 'gemini-2.5-flash' if (not model or '3.5' in str(model)) else model
+        self.model = resolved_model
+        self.fallback_models = [resolved_model] + [m for m in valid_defaults if m != resolved_model]
         self.client = genai.Client(api_key=self.api_key) if (HAS_GOOGLE_GENAI and self.api_key) else None
 
     @staticmethod
@@ -170,7 +173,8 @@ class GeminiLLMProvider(BaseLLMProvider):
         system_instruction: Optional[str] = None,
         temperature: float = 0.4,
         max_output_tokens: int = 1200,
-        json_mode: bool = False
+        json_mode: bool = False,
+        timeout: int = 18
     ) -> Tuple[str, int, str]:
         import urllib.request
         if not self.api_key:
@@ -197,7 +201,7 @@ class GeminiLLMProvider(BaseLLMProvider):
                     data=json.dumps(body).encode('utf-8'),
                     headers={'Content-Type': 'application/json', 'User-Agent': 'Mozilla/5.0'}
                 )
-                with urllib.request.urlopen(req, timeout=22) as resp:
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
                     result = json.loads(resp.read().decode('utf-8'))
                     candidates = result.get('candidates') or []
                     if not candidates:
@@ -303,8 +307,9 @@ class GeminiLLMProvider(BaseLLMProvider):
                 raw_text, _, used_model = self._call_gemini_rest(
                     prompt_text=prompt_text,
                     temperature=0.3,
-                    max_output_tokens=1400,
-                    json_mode=True
+                    max_output_tokens=800,
+                    json_mode=True,
+                    timeout=10
                 )
                 data = json.loads(self._clean_json_text(raw_text))
                 data['provider'] = f'Google Gemini AI ({used_model})'
@@ -599,11 +604,14 @@ class GroqLLMProvider(BaseLLMProvider):
         messages: List[Dict[str, str]],
         temperature: float = 0.7,
         max_tokens: int = 1024,
-        json_mode: bool = False
+        json_mode: bool = False,
+        models_override: Optional[List[str]] = None,
+        timeout: int = 20
     ) -> Tuple[str, int, str]:
         import urllib.request
         last_err = None
-        for model_name in self.fallback_models:
+        model_list = models_override if models_override else self.fallback_models
+        for model_name in model_list:
             payload: Dict[str, Any] = {
                 'model': model_name,
                 'messages': messages,
@@ -623,7 +631,7 @@ class GroqLLMProvider(BaseLLMProvider):
                         'User-Agent': 'Mozilla/5.0'
                     }
                 )
-                with urllib.request.urlopen(req, timeout=25) as response:
+                with urllib.request.urlopen(req, timeout=timeout) as response:
                     result = json.loads(response.read().decode('utf-8'))
                     raw_content = result['choices'][0]['message'].get('content') or ''
                     content = self._clean_text(raw_content)
@@ -725,14 +733,18 @@ class GroqLLMProvider(BaseLLMProvider):
         )
 
         try:
+            # Ưu tiên các model Groq phản hồi tức thì (không sinh chuỗi <think> dài) để giảm độ trễ xuống ~1 giây
+            fast_models = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant']
             raw_text, _, used_model = self._call_groq_with_fallback(
                 messages=[
-                    {'role': 'system', 'content': 'Bạn là Chuyên gia Ngữ âm & Âm điệu Tiếng Anh (AI Pronunciation Coach). Luôn chỉ trả về JSON hợp lệ.'},
+                    {'role': 'system', 'content': 'Bạn là Chuyên gia Ngữ âm & Âm điệu Tiếng Anh (AI Pronunciation Coach). Luôn chỉ trả về JSON hợp lệ ngắn gọn.'},
                     {'role': 'user', 'content': prompt_text}
                 ],
                 temperature=0.3,
-                max_tokens=1400,
-                json_mode=True
+                max_tokens=750,
+                json_mode=True,
+                models_override=fast_models,
+                timeout=10
             )
             data = json.loads(GeminiLLMProvider._clean_json_text(raw_text))
             data['provider'] = f'AI Coach ({used_model})'
@@ -742,7 +754,7 @@ class GroqLLMProvider(BaseLLMProvider):
             if allow_gemini_fallback:
                 gemini_key = os.getenv('GEMINI_API_KEY') or getattr(settings, 'GEMINI_API_KEY', '')
                 if gemini_key:
-                    return GeminiLLMProvider(api_key=gemini_key, model='gemini-3.5-flash-lite').analyze_speech_intonation(target_sentence, spoken_text, score, words_analysis)
+                    return GeminiLLMProvider(api_key=gemini_key, model='gemini-2.5-flash').analyze_speech_intonation(target_sentence, spoken_text, score, words_analysis)
 
         return FallbackMockLLMProvider().analyze_speech_intonation(target_sentence, spoken_text, score, words_analysis)
 

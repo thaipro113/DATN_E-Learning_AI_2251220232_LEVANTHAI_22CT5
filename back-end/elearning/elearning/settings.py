@@ -43,7 +43,6 @@ LOCAL_APPS = [
     'apps.learning.apps.LearningConfig',
     'apps.assessments.apps.AssessmentsConfig',
     'apps.ai.apps.AIConfig',
-    'apps.recommendations.apps.RecommendationsConfig',
     'apps.quiz_import.apps.QuizImportConfig',
     'apps.flashcards.apps.FlashcardsConfig',
 ]

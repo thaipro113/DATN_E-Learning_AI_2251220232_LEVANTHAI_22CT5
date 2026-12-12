@@ -193,29 +193,47 @@ class AIService:
     ) -> Dict[str, Any]:
         """
         Đánh giá chuyên sâu ngữ điệu (Intonation), trọng âm (Stress), nối âm và khẩu hình khi học viên luyện nói.
-        Ưu tiên Google Gemini AI trước nếu có GEMINI_API_KEY, sau đó tự động dự phòng sang Groq / Pedagogical Engine.
+        Ưu tiên Groq siêu tốc (llama-3.3-70b-versatile / llama-3.1-8b-instant) để phản hồi trong ~1 giây,
+        dự phòng sang Google Gemini 2.5 Flash và có cache ngắn hạn tránh gọi trùng lặp.
         """
+        import hashlib
         import os
         from django.conf import settings
-        from .llm_client import GeminiLLMProvider, FallbackMockLLMProvider
+        from django.core.cache import cache
+        from .llm_client import GeminiLLMProvider, GroqLLMProvider, FallbackMockLLMProvider
+
+        norm_target = (target_sentence or '').strip()
+        norm_spoken = (spoken_text or '').strip()
+        cache_raw = f"{norm_target.lower()}|{norm_spoken.lower()}|{int(score or 0)}"
+        cache_key = f"speech_intonation:{hashlib.md5(cache_raw.encode('utf-8')).hexdigest()}"
+        cached = cache.get(cache_key)
+        if cached:
+            return cached
 
         try:
+            groq_key = (os.getenv('GROQ_API_KEY') or getattr(settings, 'GROQ_API_KEY', '') or '').strip()
             gemini_key = (os.getenv('GEMINI_API_KEY') or getattr(settings, 'GEMINI_API_KEY', '') or '').strip()
-            if gemini_key:
-                provider = GeminiLLMProvider(api_key=gemini_key, model='gemini-3.5-flash-lite')
-            else:
-                provider = get_llm_provider()
 
-            return provider.analyze_speech_intonation(
-                target_sentence=target_sentence,
-                spoken_text=spoken_text,
+            if groq_key and groq_key.startswith('gsk_'):
+                provider = GroqLLMProvider(api_key=groq_key, model='llama-3.3-70b-versatile')
+            elif gemini_key:
+                provider = GeminiLLMProvider(api_key=gemini_key, model='gemini-2.5-flash')
+            else:
+                provider = FallbackMockLLMProvider()
+
+            result = provider.analyze_speech_intonation(
+                target_sentence=norm_target,
+                spoken_text=norm_spoken,
                 score=score,
                 words_analysis=words_analysis
             )
+            if isinstance(result, dict):
+                cache.set(cache_key, result, timeout=900)
+            return result
         except Exception:
             return FallbackMockLLMProvider().analyze_speech_intonation(
-                target_sentence=target_sentence,
-                spoken_text=spoken_text,
+                target_sentence=norm_target,
+                spoken_text=norm_spoken,
                 score=score,
                 words_analysis=words_analysis
             )

@@ -7,7 +7,9 @@ from .views import (
     StartQuizAttemptAPIView,
     SubmitQuizAttemptAPIView,
     QuizAttemptResultAPIView,
-    MyQuizAttemptsAPIView
+    MyQuizAttemptsAPIView,
+    StudentMistakeAnalysisAPIView,
+    ResolveStudentMistakeAPIView
 )
 
 app_name = 'assessments'
@@ -26,4 +28,9 @@ urlpatterns = [
     path('attempts/<uuid:attempt_id>/submit/', SubmitQuizAttemptAPIView.as_view(), name='submit_quiz_attempt'),
     path('attempts/<uuid:attempt_id>/results/', QuizAttemptResultAPIView.as_view(), name='quiz_attempt_results'),
     path('my-attempts/', MyQuizAttemptsAPIView.as_view(), name='my_quiz_attempts'),
+
+    # 4. Phân tích lỗi sai trắc nghiệm bằng AI (phục vụ Luyện nói & Ôn tập)
+    path('my-mistakes/', StudentMistakeAnalysisAPIView.as_view(), name='student_mistakes'),
+    path('my-mistakes/resolve/', ResolveStudentMistakeAPIView.as_view(), name='resolve_student_mistakes_batch'),
+    path('my-mistakes/<uuid:mistake_id>/resolve/', ResolveStudentMistakeAPIView.as_view(), name='resolve_student_mistake'),
 ]

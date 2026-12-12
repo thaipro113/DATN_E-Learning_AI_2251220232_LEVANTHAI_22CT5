@@ -22,11 +22,8 @@ const nextLevelMap = {
 
 export default function StudentBentoDashboard({
   user,
-  learningPath,
-  skillGaps = [],
   myCourses = [],
   myAttempts = [],
-  studentMistakes = { total_mistakes: 0, weak_topics_summary: [], mistakes: [] },
   aiSessions = [],
   onSelectTab,
   onNavigateToLearning,
@@ -57,18 +54,25 @@ export default function StudentBentoDashboard({
       ? Math.round((totalCorrect / totalQuestions) * 100)
       : null;
 
-  // 2. Thống kê lỗi sai & chủ điểm yếu từ AI
-  const totalMistakes =
-    studentMistakes?.total_mistakes ??
-    (Array.isArray(studentMistakes?.mistakes) ? studentMistakes.mistakes.length : 0);
-  const rawWeakTopics =
-    studentMistakes?.weak_topics_summary ||
-    studentMistakes?.weak_topics ||
-    [];
-  // Chuẩn hóa danh sách chủ điểm
-  const weakTopics = Array.isArray(rawWeakTopics)
-    ? rawWeakTopics.map((item) => (typeof item === 'string' ? { topic: item, count: 1 } : item))
-    : [];
+  // 2. Dữ liệu Lộ trình AI đã tạo (localStorage) & Thành tích học tập thực tế từ CSDL
+  const savedRoadmap = React.useMemo(() => {
+    try {
+      const raw = localStorage.getItem('ai_personalized_roadmap');
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && (parsed.roadmap_title || Array.isArray(parsed.steps)) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const completedCoursesCount = myCourses.filter(
+    (c) => c.status === 'COMPLETED' || Number(c.progress_percent || 0) >= 100
+  ).length;
+  const passedAttemptsCount = myAttempts.filter(
+    (a) => a.is_passed || Number(a.percentage || 0) >= 70
+  ).length;
+  const roadmapStepsCount = Array.isArray(savedRoadmap?.steps) ? savedRoadmap.steps.length : 0;
 
   // 3. Tiến độ chuẩn hóa CEFR thực tế (Level Progress %)
   const cefrProgressPercent =
@@ -617,7 +621,7 @@ export default function StudentBentoDashboard({
         </div>
 
         {/* =========================================================================
-            KHỐI 2: TRUNG TÂM LUYỆN LỖI SAI AI (Adaptive AI Remediation)
+            KHỐI 2: LỘ TRÌNH HỌC TẬP AI & THÀNH TÍCH HỌC TẬP (AI Roadmap & Achievements)
            ========================================================================= */}
         <div
           className="bento-card bento-ai-remediation-card"
@@ -625,10 +629,8 @@ export default function StudentBentoDashboard({
             backgroundColor: '#ffffff',
             borderRadius: '18px',
             padding: '24px',
-            border: totalMistakes > 0 ? '1px solid rgba(239, 68, 68, 0.25)' : '1px solid rgba(16, 185, 129, 0.2)',
-            boxShadow: totalMistakes > 0
-              ? '0 4px 20px -2px rgba(239, 68, 68, 0.08), 0 2px 6px -1px rgba(0, 0, 0, 0.04)'
-              : '0 4px 20px -2px rgba(16, 185, 129, 0.08), 0 2px 6px -1px rgba(0, 0, 0, 0.04)',
+            border: '1px solid rgba(13, 148, 136, 0.22)',
+            boxShadow: '0 4px 20px -2px rgba(13, 148, 136, 0.08), 0 2px 6px -1px rgba(0, 0, 0, 0.04)',
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
@@ -645,9 +647,7 @@ export default function StudentBentoDashboard({
               width: '140px',
               height: '140px',
               borderRadius: '50%',
-              background: totalMistakes > 0
-                ? 'radial-gradient(circle, rgba(239, 68, 68, 0.12) 0%, rgba(239, 68, 68, 0) 70%)'
-                : 'radial-gradient(circle, rgba(16, 185, 129, 0.12) 0%, rgba(16, 185, 129, 0) 70%)',
+              background: 'radial-gradient(circle, rgba(13, 148, 136, 0.14) 0%, rgba(13, 148, 136, 0) 70%)',
               pointerEvents: 'none',
             }}
           />
@@ -660,158 +660,176 @@ export default function StudentBentoDashboard({
                     width: '32px',
                     height: '32px',
                     borderRadius: '8px',
-                    backgroundColor: totalMistakes > 0 ? '#fee2e2' : '#d1fae5',
-                    color: totalMistakes > 0 ? '#dc2626' : '#059669',
+                    backgroundColor: '#ccfbf1',
+                    color: '#0f766e',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                     fontSize: '0.9rem',
                   }}
                 >
-                  <i className={totalMistakes > 0 ? 'fa-solid fa-triangle-exclamation' : 'fa-solid fa-shield-check'}></i>
+                  <i className="fa-solid fa-route"></i>
                 </span>
                 <span style={{ fontSize: '0.78rem', fontWeight: '800', color: '#64748b', letterSpacing: '0.5px', textTransform: 'uppercase' }}>
-                  LUYỆN NÓI & KHẮC PHỤC LỖ HỔNG AI
+                  LỘ TRÌNH AI & THÀNH TÍCH
                 </span>
               </div>
               <span
                 style={{
                   fontSize: '0.72rem',
                   fontWeight: '700',
-                  color: totalMistakes > 0 ? '#b91c1c' : '#047857',
-                  backgroundColor: totalMistakes > 0 ? '#fef2f2' : '#ecfdf5',
+                  color: '#0f766e',
+                  backgroundColor: '#f0fdfa',
                   padding: '3px 8px',
                   borderRadius: '12px',
-                  border: totalMistakes > 0 ? '1px solid #fecaca' : '1px solid #a7f3d0',
+                  border: '1px solid #99f6e4',
                 }}
               >
-                {totalMistakes > 0 ? 'Cần bù đắp' : 'Vững kiến thức'}
+                {savedRoadmap ? `${roadmapStepsCount} chặng AI` : 'Cá nhân hóa'}
               </span>
             </div>
 
-            {/* Mistake Counter Alert */}
-            <div style={{ marginBottom: '14px' }}>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
-                <span
-                  style={{
-                    fontSize: '1.85rem',
-                    fontWeight: '900',
-                    color: totalMistakes > 0 ? '#dc2626' : '#059669',
-                    lineHeight: '1.1',
-                  }}
-                >
-                  {totalMistakes}
-                </span>
-                <span style={{ fontSize: '0.95rem', fontWeight: '700', color: '#1e293b' }}>
-                  {totalMistakes > 0 ? 'câu sai được AI phát hiện' : 'lỗi sai tồn đọng'}
-                </span>
+            {/* Active AI Roadmap Highlight */}
+            <div
+              style={{
+                padding: '12px 14px',
+                borderRadius: '12px',
+                backgroundColor: '#f0fdfa',
+                border: '1px solid #ccfbf1',
+                marginBottom: '14px',
+              }}
+            >
+              <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#0f766e', textTransform: 'uppercase', letterSpacing: '0.4px', marginBottom: '4px' }}>
+                <i className="fa-solid fa-sparkles" style={{ marginRight: '5px' }}></i>
+                {savedRoadmap ? 'Lộ trình hiện tại của bạn' : 'Thiết kế lộ trình mục tiêu'}
               </div>
-              <p style={{ margin: '4px 0 0 0', fontSize: '0.8rem', color: '#64748b', lineHeight: '1.4' }}>
-                {totalMistakes > 0
-                  ? 'Hệ thống AI đã phân tích đề thi và phát hiện các lỗ hổng ngữ pháp cần khắc phục ngay.'
-                  : 'Rất tuyệt vời! Bạn chưa có câu sai nào chưa giải quyết. Hãy tiếp tục làm thêm bài tập mới.'}
+              <div
+                style={{
+                  fontSize: '0.92rem',
+                  fontWeight: '800',
+                  color: '#0f172a',
+                  lineHeight: '1.35',
+                  display: '-webkit-box',
+                  WebkitLineClamp: 2,
+                  WebkitBoxOrient: 'vertical',
+                  overflow: 'hidden',
+                }}
+                title={savedRoadmap?.roadmap_title || 'Tạo lộ trình TOEIC / IELTS / CEFR cá nhân hóa bằng AI'}
+              >
+                {savedRoadmap?.roadmap_title || `Chinh phục mục tiêu ${nextLevel} cùng lộ trình AI`}
+              </div>
+              <p style={{ margin: '4px 0 0 0', fontSize: '0.76rem', color: '#475569', lineHeight: '1.4' }}>
+                {savedRoadmap
+                  ? `Gồm ${roadmapStepsCount} giai đoạn học tập bám sát khóa học thực tế trong hệ thống.`
+                  : 'AI tự động chia 3–4 chặng học phù hợp trình độ hiện tại và gợi ý khóa học tương ứng.'}
               </p>
             </div>
 
-            {/* Weak Topic Chips */}
-            {weakTopics.length > 0 ? (
-              <div style={{ marginBottom: '14px' }}>
-                <div style={{ fontSize: '0.74rem', fontWeight: '700', color: '#475569', marginBottom: '8px' }}>
-                  Chủ điểm ngữ pháp cần trọng tâm ôn luyện:
-                </div>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                  {weakTopics.slice(0, 4).map((w, idx) => (
-                    <span
-                      key={idx}
-                      style={{
-                        fontSize: '0.74rem',
-                        fontWeight: '600',
-                        color: '#991b1b',
-                        backgroundColor: '#fff1f2',
-                        border: '1px solid #ffe4e6',
-                        padding: '4px 10px',
-                        borderRadius: '8px',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '5px',
-                      }}
-                    >
-                      <i className="fa-solid fa-tag" style={{ fontSize: '0.65rem', color: '#e11d48' }}></i>
-                      <span>{w.topic || w.name || 'Ngữ pháp'}</span>
-                      {w.count && (
-                        <span
-                          style={{
-                            fontSize: '0.66rem',
-                            backgroundColor: '#fee2e2',
-                            color: '#b91c1c',
-                            borderRadius: '99px',
-                            padding: '1px 5px',
-                            fontWeight: '700',
-                          }}
-                        >
-                          {w.count}
-                        </span>
-                      )}
-                    </span>
-                  ))}
-                  {weakTopics.length > 4 && (
-                    <span
-                      style={{
-                        fontSize: '0.74rem',
-                        color: '#64748b',
-                        padding: '4px 8px',
-                        fontWeight: '600',
-                      }}
-                    >
-                      +{weakTopics.length - 4} chủ điểm khác
-                    </span>
-                  )}
-                </div>
-              </div>
-            ) : totalMistakes > 0 ? (
+            {/* 3 Real Achievement Metric Tiles */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
               <div
                 style={{
-                  padding: '10px 12px',
+                  padding: '10px 8px',
                   borderRadius: '10px',
-                  backgroundColor: '#fef2f2',
-                  border: '1px dashed #fecaca',
-                  fontSize: '0.76rem',
-                  color: '#991b1b',
-                  marginBottom: '14px',
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  textAlign: 'center',
                 }}
               >
-                <i className="fa-solid fa-wand-magic-sparkles" style={{ marginRight: '6px' }}></i>
-                AI sẵn sàng khởi tạo bộ câu hỏi thích ứng bám sát các câu bạn đã trả lời sai.
+                <div style={{ fontSize: '1.1rem', fontWeight: '900', color: '#0284c7', lineHeight: '1.15' }}>
+                  {completedCoursesCount}/{myCourses.length}
+                </div>
+                <div style={{ fontSize: '0.68rem', fontWeight: '700', color: '#64748b', marginTop: '3px' }}>
+                  Khóa xong
+                </div>
               </div>
-            ) : null}
+
+              <div
+                style={{
+                  padding: '10px 8px',
+                  borderRadius: '10px',
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  textAlign: 'center',
+                }}
+              >
+                <div style={{ fontSize: '1.1rem', fontWeight: '900', color: '#059669', lineHeight: '1.15' }}>
+                  {passedAttemptsCount}
+                </div>
+                <div style={{ fontSize: '0.68rem', fontWeight: '700', color: '#64748b', marginTop: '3px' }}>
+                  Đề thi đạt
+                </div>
+              </div>
+
+              <div
+                style={{
+                  padding: '10px 8px',
+                  borderRadius: '10px',
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  textAlign: 'center',
+                }}
+              >
+                <div style={{ fontSize: '1.1rem', fontWeight: '900', color: '#7c3aed', lineHeight: '1.15' }}>
+                  {accuracyPercent !== null ? `${accuracyPercent}%` : '--'}
+                </div>
+                <div style={{ fontSize: '0.68rem', fontWeight: '700', color: '#64748b', marginTop: '3px' }}>
+                  Độ chính xác
+                </div>
+              </div>
+            </div>
           </div>
 
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={() => onSelectTab && onSelectTab('path')}
-            style={{
-              marginTop: '16px',
-              width: '100%',
-              padding: '11px 16px',
-              fontSize: '0.86rem',
-              fontWeight: '800',
-              borderRadius: '10px',
-              border: 'none',
-              backgroundColor: totalMistakes > 0 ? '#dc2626' : '#059669',
-              color: '#ffffff',
-              boxShadow: totalMistakes > 0 ? '0 4px 14px rgba(220, 38, 38, 0.3)' : '0 4px 14px rgba(5, 150, 105, 0.3)',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '8px',
-              transition: 'transform 0.2s ease',
-            }}
-          >
-            <i className="fa-solid fa-wand-magic-sparkles"></i>
-            <span>{totalMistakes > 0 ? 'Luyện phát âm khắc phục lỗi sai cùng AI' : 'Vào phòng Luyện Nói AI'}</span>
-          </button>
+          <div style={{ display: 'flex', gap: '8px', marginTop: '16px' }}>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => onSelectTab && onSelectTab('ai_roadmap')}
+              style={{
+                flex: 1,
+                padding: '11px 14px',
+                fontSize: '0.84rem',
+                fontWeight: '800',
+                borderRadius: '10px',
+                border: 'none',
+                backgroundColor: '#0d9488',
+                color: '#ffffff',
+                boxShadow: '0 4px 14px rgba(13, 148, 136, 0.28)',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '7px',
+              }}
+            >
+              <i className="fa-solid fa-route"></i>
+              <span>{savedRoadmap ? 'Xem Lộ Trình AI' : 'Tạo Lộ Trình AI'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onSelectTab && onSelectTab('speaking')}
+              style={{
+                padding: '11px 12px',
+                fontSize: '0.82rem',
+                fontWeight: '800',
+                borderRadius: '10px',
+                border: '1.5px solid #99f6e4',
+                backgroundColor: '#f0fdfa',
+                color: '#0f766e',
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+                whiteSpace: 'nowrap',
+              }}
+              title="Vào Phòng Luyện Phát Âm AI"
+            >
+              <i className="fa-solid fa-microphone-lines"></i>
+              <span>Luyện nói</span>
+            </button>
+          </div>
         </div>
 
         {/* =========================================================================

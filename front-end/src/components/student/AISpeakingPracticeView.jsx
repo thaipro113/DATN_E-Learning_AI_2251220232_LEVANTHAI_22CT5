@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { recommendationAPI, aiAPI } from '../../services/api';
+import { assessmentAPI, aiAPI } from '../../services/api';
 import { getSpeakingSentences, getSpeakingTopics } from '../../utils/speakingStorage';
 import { getWordIPA } from '../../utils/ipaHelper';
 
@@ -460,9 +460,9 @@ export default function AISpeakingPracticeView({
     let isMounted = true;
     async function fetchMistakesAsSentences() {
       try {
-        if (typeof recommendationAPI?.getStudentMistakes === 'function') {
-          const res = await recommendationAPI.getStudentMistakes();
-          const mistakes = res?.data?.mistakes || res?.data || [];
+        if (typeof assessmentAPI?.getMyMistakes === 'function') {
+          const res = await assessmentAPI.getMyMistakes();
+          const mistakes = res?.data?.data?.mistakes || res?.data?.mistakes || res?.data || [];
           if (Array.isArray(mistakes) && mistakes.length > 0 && isMounted) {
             const mistakeSentences = mistakes.slice(0, 10).map((m, idx) => ({
               id: `mistake_${m.id || idx}`,
