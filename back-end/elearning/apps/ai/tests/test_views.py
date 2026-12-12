@@ -204,3 +204,218 @@ class AIViewsTest(APITestCase):
         self.assertEqual(res_success.data['data']['quiz_type'], 'PRACTICE')
         self.assertTrue(res_success.data['data']['total_questions'] >= 3)
 
+    def test_generate_personalized_roadmap_api(self):
+        """Kiểm tra POST /api/v1/ai/roadmap/generate/ gắn khóa học thật PUBLISHED từ CSDL & lọc bỏ UUID giả."""
+        from unittest.mock import patch
+        from apps.courses.models import Category, Course, CourseStatus
+
+        cat = Category.objects.create(name='Roadmap TOEIC')
+        teacher = CustomUser.objects.create_user(
+            email='teacher.roadmap@example.com',
+            password='Password123!',
+            full_name='Teacher Roadmap',
+            role=UserRole.TEACHER,
+        )
+        real_course = Course.objects.create(
+            category=cat,
+            teacher=teacher,
+            title='Chiến Thuật TOEIC 700+',
+            level=EnglishLevel.B2,
+            status=CourseStatus.PUBLISHED,
+        )
+
+        mock_roadmap = {
+            'roadmap_title': 'Lộ Trình Chinh Phục TOEIC 700+',
+            'roadmap_summary': 'Lộ trình cá nhân hóa 4 chặng.',
+            'target_band': 'TOEIC 700+',
+            'total_duration': '12 tuần',
+            'steps': [
+                {
+                    'step_number': 1,
+                    'phase': 'BƯỚC 01 • CẤP ĐỘ CEFR B2 (TOEIC)',
+                    'title': 'LUYỆN ĐỀ TOEIC BỨT PHÁ',
+                    'desc': 'Tập trung luyện đề thực chiến.',
+                    'tags': [{'icon': 'fa-solid fa-bolt', 'label': 'TOEIC'}],
+                    'estimated_weeks': '4 tuần',
+                    'course_ids': [str(real_course.id), '00000000-0000-0000-0000-000000000000'],
+                    'match_reason': 'Khớp trực tiếp mục tiêu TOEIC 700+.',
+                }
+            ],
+        }
+
+        class DummyProvider:
+            def generate_personalized_roadmap(self, req_payload, candidate_courses):
+                return mock_roadmap
+
+        with patch('apps.ai.services.get_llm_provider', return_value=DummyProvider()):
+            res = self.client.post(
+                reverse('ai:generate_roadmap'),
+                {
+                    'current_level': 'B1',
+                    'target_goal': 'Luyện thi TOEIC',
+                    'target_score': '700+ TOEIC',
+                    'num_stages': 4,
+                },
+                format='json',
+            )
+
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        steps = res.data['data']['steps']
+        self.assertEqual(len(steps), 1)
+        # Chỉ giữ khóa học có thật trong DB (UUID giả bị loại bỏ ở bước enrich)
+        rec_courses = steps[0]['recommended_courses']
+        self.assertEqual(len(rec_courses), 1)
+        self.assertEqual(rec_courses[0]['id'], str(real_course.id))
+
+    def test_generate_ipa_word_and_sentence_api(self):
+        """Kiểm tra POST /api/v1/ai/ipa/generate/ cho từ vựng & câu luyện nói + chặn rỗng 400."""
+        from unittest.mock import patch
+
+        url = reverse('ai:generate_ipa')
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.token}')
+
+        # Rỗng -> 400
+        res_empty = self.client.post(url, {'text': '   ', 'mode': 'WORD'}, format='json')
+        self.assertEqual(res_empty.status_code, status.HTTP_400_BAD_REQUEST)
+
+        class DummyIPAProvider:
+            def generate_ipa(self, text, mode='SENTENCE', accent='US', context=''):
+                return {
+                    'ipa': '/ˈskedʒ.uːl/',
+                    'word_ipa_map': {'schedule': 'ˈskedʒ.uːl'},
+                    'accent': accent,
+                }
+
+        with patch('apps.ai.llm_client.get_llm_provider', return_value=DummyIPAProvider()):
+            res_ok = self.client.post(
+                url,
+                {'text': 'schedule', 'mode': 'WORD', 'accent': 'US'},
+                format='json',
+            )
+        self.assertEqual(res_ok.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_ok.data['data']['ipa'], '/ˈskedʒ.uːl/')
+        self.assertIn('schedule', res_ok.data['data']['word_ipa_map'])
+
+    def test_analyze_speech_intonation_api_and_cache(self):
+        """Kiểm tra POST /api/v1/ai/speaking/analyze-intonation/ hoạt động & sử dụng cache ở lần gọi thứ 2."""
+        from unittest.mock import patch
+        from django.core.cache import cache
+
+        cache.clear()
+        url = reverse('ai:analyze_speech_intonation')
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.token}')
+
+        call_counter = {'n': 0}
+
+        def fake_analyze(self_prov, target_sentence, spoken_text, score=100, words_analysis=None, **kwargs):
+            call_counter['n'] += 1
+            return {
+                'provider': 'AI Coach (llama-3.3-70b-versatile)',
+                'overall_intonation_score': score,
+                'intonation_pattern': 'Falling Tone ↘',
+                'overall_comment_vi': 'Phát âm khá rõ ràng.',
+                'stress_and_rhythm': [],
+                'linking_and_pausing': 'Nối âm mượt mà.',
+                'mouth_and_tongue_tips': 'Bật âm cuối rõ.',
+                'suggested_practice_vi': 'Đọc lại 3 lần.',
+            }
+
+        payload = {
+            'target_sentence': 'Nice to meet you today.',
+            'spoken_text': 'Nice to meet you today',
+            'score': 95,
+            'words_analysis': [],
+        }
+        with patch('apps.ai.llm_client.GroqLLMProvider.analyze_speech_intonation', new=fake_analyze), \
+             patch('apps.ai.llm_client.GeminiLLMProvider.analyze_speech_intonation', new=fake_analyze), \
+             patch('apps.ai.llm_client.FallbackMockLLMProvider.analyze_speech_intonation', new=fake_analyze):
+            r1 = self.client.post(url, payload, format='json')
+            r2 = self.client.post(url, payload, format='json')
+
+        self.assertEqual(r1.status_code, status.HTTP_200_OK)
+        self.assertEqual(r2.status_code, status.HTTP_200_OK)
+        self.assertEqual(r1.data['data']['overall_intonation_score'], 95)
+        self.assertEqual(call_counter['n'], 1)
+
+    def test_generate_course_description_with_context_and_permissions(self):
+        """Kiểm tra POST /api/v1/ai/courses/generate-description/ cho phép giảng viên mở rộng ngữ cảnh, chặn học viên 403."""
+        from unittest.mock import patch
+
+        url = reverse('ai:generate_course_description')
+        teacher = CustomUser.objects.create_user(
+            email='teacher.desc.ai@example.com',
+            password='Password123!',
+            full_name='Teacher Desc',
+            role=UserRole.TEACHER,
+        )
+        teacher_token = str(RefreshToken.for_user(teacher).access_token)
+
+        payload = {
+            'target_type': 'LESSON',
+            'title': 'Tiếng Anh Công Sở B2',
+            'chapter_title': 'Chương 2: Viết Email',
+            'lesson_title': 'Cấu trúc Email Thương mại',
+            'level': 'B2',
+            'context': 'Giúp người học nắm cấu trúc mở đầu và kết email chuyên nghiệp.',
+        }
+
+        # Học viên -> 403
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.token}')
+        res_stu = self.client.post(url, payload, format='json')
+        self.assertEqual(res_stu.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Giảng viên -> 200
+        class DummyDescProvider:
+            def generate_lesson_content(self, course_title, chapter_title, lesson_title, level='B1', context=''):
+                return f"- Trọng tâm bài '{lesson_title}': {context}"
+
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {teacher_token}')
+        with patch('apps.ai.llm_client.get_llm_provider', return_value=DummyDescProvider()):
+            res_t = self.client.post(url, payload, format='json')
+        self.assertEqual(res_t.status_code, status.HTTP_200_OK)
+        self.assertIn('Cấu trúc Email Thương mại', res_t.data['data']['description'])
+
+    def test_balance_quiz_answer_positions_evenly_across_abcd(self):
+        """Kiểm tra AIQuizService._balance_quiz_answer_positions chia đều đáp án A/B/C/D và không đảo câu 'All of the above'."""
+        from collections import Counter
+        from apps.ai.services import AIQuizService
+
+        # 20 câu toàn bộ đáp án ở vị trí B -> phải chia chính xác 5A, 5B, 5C, 5D
+        all_b_questions = [
+            {
+                'content': f'Sample question {i}',
+                'options': [
+                    {'content': 'A. Wrong 1', 'is_correct': False},
+                    {'content': 'B. Right Answer', 'is_correct': True},
+                    {'content': 'C. Wrong 2', 'is_correct': False},
+                    {'content': 'D. Wrong 3', 'is_correct': False},
+                ],
+            }
+            for i in range(20)
+        ]
+        balanced = AIQuizService._balance_quiz_answer_positions(all_b_questions)
+        counts = Counter(
+            next(idx for idx, opt in enumerate(q['options']) if opt['is_correct'])
+            for q in balanced
+        )
+        self.assertEqual(dict(counts), {0: 5, 1: 5, 2: 5, 3: 5})
+        # Kiểm tra đã xóa tiền tố 'B. ' thừa
+        for q in balanced:
+            for opt in q['options']:
+                self.assertFalse(opt['content'].startswith(('A. ', 'B. ', 'C. ', 'D. ')))
+
+        # Câu chứa 'All of the above' phải giữ nguyên vị trí
+        ref_q = [{
+            'content': 'Which is valid?',
+            'options': [
+                {'content': 'Option 1', 'is_correct': False},
+                {'content': 'Option 2', 'is_correct': False},
+                {'content': 'Option 3', 'is_correct': False},
+                {'content': 'All of the above', 'is_correct': True},
+            ],
+        }]
+        kept = AIQuizService._balance_quiz_answer_positions(ref_q)
+        self.assertEqual(kept[0]['options'][3]['content'], 'All of the above')
+        self.assertTrue(kept[0]['options'][3]['is_correct'])
+
+

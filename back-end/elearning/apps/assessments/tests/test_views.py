@@ -178,3 +178,97 @@ class AssessmentViewsTest(APITestCase):
         history_res = self.client.get(history_url)
         self.assertEqual(history_res.status_code, status.HTTP_200_OK)
         self.assertEqual(len(history_res.data['results']), 1)
+
+    def test_student_my_mistakes_and_resolve_flow(self):
+        """Kiểm tra GET /api/v1/assessments/my-mistakes/ và đánh dấu khắc phục (đơn lẻ & hàng loạt)."""
+        from apps.assessments.models import QuestionAIAnalysis, StudentAnswer
+
+        # Tạo phân tích AI sẵn cho q1 để không phụ thuộc gọi LLM ngoài
+        QuestionAIAnalysis.objects.create(
+            question=self.q1,
+            topic='Present Simple',
+            sub_topic='Daily routine',
+            skill='GRAMMAR',
+            difficulty='B1',
+            reason='Cần chia đúng động từ ở thì hiện tại đơn.',
+            confidence=0.95,
+        )
+
+        # Tạo lượt thi làm sai q1
+        attempt = QuizAttempt.objects.create(
+            student=self.student,
+            quiz=self.quiz,
+            status=AttemptStatus.COMPLETED,
+            score=Decimal('0.00'),
+            max_score=Decimal('2.00'),
+            percentage=Decimal('0.00'),
+            is_passed=False,
+        )
+        wrong_ans = StudentAnswer.objects.create(
+            attempt=attempt,
+            question=self.q1,
+            selected_option=self.opt_wrong,
+            is_correct=False,
+            score_earned=Decimal('0.00'),
+            is_resolved=False,
+        )
+
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.student_token}')
+        mistakes_url = reverse('assessments:student_mistakes')
+
+        # 1. Lấy danh sách lỗi sai
+        res = self.client.get(mistakes_url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.data['data']['total_mistakes'], 1)
+        self.assertEqual(res.data['data']['mistakes'][0]['correct_choice'], 'London')
+        self.assertEqual(res.data['data']['weak_topics_summary'][0]['topic'], 'Present Simple')
+
+        # 2. Đánh dấu đã khắc phục
+        resolve_url = reverse('assessments:resolve_student_mistake', kwargs={'mistake_id': wrong_ans.id})
+        res_resolve = self.client.post(resolve_url)
+        self.assertEqual(res_resolve.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_resolve.data['data']['resolved_count'], 1)
+
+        # 3. Kiểm tra lại -> danh sách lỗi sai trống (0)
+        res_after = self.client.get(mistakes_url)
+        self.assertEqual(res_after.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_after.data['data']['total_mistakes'], 0)
+
+    def test_word_scramble_quiz_creation_and_lesson_filter(self):
+        """Kiểm tra giảng viên tạo thử thách [Ghép thẻ] gắn vào bài học và lọc theo lesson_id."""
+        from apps.courses.models import Category, Chapter, Course, CourseStatus, Lesson
+
+        cat = Category.objects.create(name='Scramble Cat')
+        course = Course.objects.create(
+            category=cat,
+            teacher=self.teacher,
+            title='Grammar Scramble Course',
+            level=EnglishLevel.A2,
+            status=CourseStatus.PUBLISHED,
+        )
+        chapter = Chapter.objects.create(course=course, title='Chương 1', order_index=1)
+        lesson = Lesson.objects.create(chapter=chapter, title='Bài 1: Present Simple', order_index=1)
+
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.teacher_token}')
+        create_res = self.client.post(
+            reverse('assessments:quiz_list_create'),
+            {
+                'course_id': str(course.id),
+                'chapter_id': str(chapter.id),
+                'lesson_id': str(lesson.id),
+                'title': '[Ghép thẻ] Thử thách sắp xếp câu: Bài 1',
+                'description': '[WORD_SCRAMBLE] Sắp xếp các thẻ từ thành câu đúng',
+                'quiz_type': 'PRACTICE',
+                'level': 'A2',
+                'time_limit_minutes': 10,
+                'passing_score': 60.00,
+                'is_published': True,
+            },
+            format='json',
+        )
+        self.assertEqual(create_res.status_code, status.HTTP_201_CREATED)
+
+        list_res = self.client.get(reverse('assessments:quiz_list_create'), {'lesson_id': str(lesson.id)})
+        self.assertEqual(list_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(list_res.data['results']), 1)
+        self.assertIn('[Ghép thẻ]', list_res.data['results'][0]['title'])

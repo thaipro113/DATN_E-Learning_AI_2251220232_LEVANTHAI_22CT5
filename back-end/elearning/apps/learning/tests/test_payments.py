@@ -168,3 +168,32 @@ class AutomatedPaymentAPITest(APITestCase):
         self.assertEqual(admin_res.status_code, status.HTTP_200_OK)
         self.assertEqual(admin_res.data['data']['summary']['paid_count'], 1)
         self.assertEqual(admin_res.data['data']['summary']['total_revenue'], 299000.0)
+
+    def test_student_my_orders_and_admin_orders_permission(self):
+        """Học viên xem được lịch sử đơn hàng của mình (200) nhưng bị chặn 403 khi vào thống kê Admin."""
+        PaymentOrder.objects.create(
+            order_code='TLTESTMY01',
+            student=self.student,
+            course=self.paid_course,
+            gateway=PaymentGateway.SEPAY_VIETQR,
+            amount=Decimal('299000.00'),
+            status=PaymentStatus.PENDING,
+            transfer_content='THANHTOAN TLTESTMY01',
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {self.student_tokens['access']}")
+        my_res = self.client.get(reverse('learning:payment_my_orders'))
+        self.assertEqual(my_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(my_res.data['data']), 1)
+        self.assertEqual(my_res.data['data'][0]['order_code'], 'TLTESTMY01')
+
+        forbidden_res = self.client.get(reverse('learning:payment_admin_orders'))
+        self.assertEqual(forbidden_res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_study_streak_api_returns_metrics(self):
+        """Kiểm tra GET /api/v1/learning/study-streak/ trả về đầy đủ số liệu chuỗi học tập của học viên."""
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {self.student_tokens['access']}")
+        res = self.client.get(reverse('learning:study_streak'))
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertIn('streak', res.data['data'])
+        self.assertIn('xp', res.data['data'])
+        self.assertIn('completed_lessons_count', res.data['data'])

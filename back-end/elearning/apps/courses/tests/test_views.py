@@ -118,11 +118,20 @@ class CoursesAPITest(APITestCase):
         response = self.client.post(url, payload)
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
 
-        # Giáo viên tạo -> 201
+        # Giáo viên tạo -> 201 (lùi thời gian khóa học tạo trong setUp để tránh chạm cooldown chống spam 30s)
+        from datetime import timedelta
+        from django.utils import timezone
+        Course.objects.filter(id=self.course.id).update(created_at=timezone.now() - timedelta(seconds=60))
+
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {self.teacher_a_tokens['access']}")
         response = self.client.post(url, payload)
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data['data']['title'], 'IELTS Speaking Intensive')
+
+        # Tạo liên tiếp trong vòng 30s -> bị cơ chế chống spam chặn 400
+        spam_payload = dict(payload, title='IELTS Writing Intensive')
+        spam_res = self.client.post(url, spam_payload)
+        self.assertEqual(spam_res.status_code, status.HTTP_400_BAD_REQUEST)
 
     def test_get_my_teaching_courses(self):
         """Giáo viên xem các khóa học do chính mình giảng dạy."""
@@ -227,3 +236,55 @@ class CoursesAPITest(APITestCase):
         delete_url = reverse('courses:material_detail', kwargs={'material_id': material_id})
         del_res = self.client.delete(delete_url)
         self.assertEqual(del_res.status_code, status.HTTP_200_OK)
+
+    def test_course_review_create_update_and_admin_delete(self):
+        """Học viên gửi/cập nhật đánh giá khóa học, xem thống kê sao; Admin có quyền xóa, Học viên bị 403."""
+        review_url = reverse('courses:course_reviews', kwargs={'course_id': str(self.course.id)})
+
+        # 1. Điểm sao ngoài khoảng 1..5 -> 400
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {self.student_tokens['access']}")
+        bad_res = self.client.post(review_url, {'rating': 6, 'comment': 'Quá cao'}, format='json')
+        self.assertEqual(bad_res.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # 2. Học viên tạo đánh giá 5 sao -> 201
+        res_create = self.client.post(review_url, {'rating': 5, 'comment': 'Bài giảng rất dễ hiểu!'}, format='json')
+        self.assertEqual(res_create.status_code, status.HTTP_201_CREATED)
+        review_id = res_create.data['data']['id']
+
+        # 3. Học viên cập nhật lại thành 4 sao -> 200
+        res_update = self.client.post(review_url, {'rating': 4, 'comment': 'Rất hữu ích, nên thêm bài tập.'}, format='json')
+        self.assertEqual(res_update.status_code, status.HTTP_200_OK)
+
+        # 4. GET danh sách đánh giá & điểm trung bình
+        res_list = self.client.get(review_url)
+        self.assertEqual(res_list.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_list.data['data']['total_reviews'], 1)
+        self.assertEqual(float(res_list.data['data']['average_rating']), 4.0)
+
+        # 5. Học viên thử xóa -> 403; Admin xóa -> 200
+        del_url = reverse('courses:course_review_delete', kwargs={'course_id': str(self.course.id), 'review_id': review_id})
+        res_stu_del = self.client.delete(del_url)
+        self.assertEqual(res_stu_del.status_code, status.HTTP_403_FORBIDDEN)
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {self.admin_tokens['access']}")
+        res_adm_del = self.client.delete(del_url)
+        self.assertEqual(res_adm_del.status_code, status.HTTP_200_OK)
+
+    def test_list_courses_filter_by_teacher_name_and_level(self):
+        """Kiểm tra bộ lọc danh mục khóa học theo tên giảng viên (search) kết hợp trình độ CEFR."""
+        Course.objects.filter(id=self.course.id).update(status=CourseStatus.PUBLISHED, level=EnglishLevel.A1)
+        course_b = Course.objects.create(
+            category=self.category,
+            teacher=self.teacher_b,
+            title='Beginner English by Teacher B',
+            description='Same A1 level but different teacher',
+            level=EnglishLevel.A1,
+            status=CourseStatus.PUBLISHED,
+        )
+
+        url = reverse('courses:course_list_create')
+        res_a = self.client.get(url, {'search': 'Teacher A', 'level': 'A1'})
+        self.assertEqual(res_a.status_code, status.HTTP_200_OK)
+        ids_a = [item['id'] for item in res_a.data['results']]
+        self.assertIn(str(self.course.id), ids_a)
+        self.assertNotIn(str(course_b.id), ids_a)
