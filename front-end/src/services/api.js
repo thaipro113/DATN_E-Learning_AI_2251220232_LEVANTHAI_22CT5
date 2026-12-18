@@ -27,17 +27,17 @@ export const saveUserInfoSafely = (userObj) => {
   }
 };
 
+const isPublicAuthUrl = (url = '') =>
+  url.includes('auth/login') ||
+  url.includes('auth/register') ||
+  url.includes('auth/verify-otp') ||
+  url.includes('auth/resend-otp') ||
+  url.includes('auth/forgot-password') ||
+  url.includes('auth/refresh');
+
 // Interceptor tự động gắn JWT Token từ localStorage (bỏ qua các endpoint xác thực công khai)
 apiClient.interceptors.request.use((config) => {
-  const url = config.url || '';
-  const isPublicAuthEndpoint =
-    url.includes('auth/login') ||
-    url.includes('auth/register') ||
-    url.includes('auth/verify-otp') ||
-    url.includes('auth/resend-otp') ||
-    url.includes('auth/forgot-password') ||
-    url.includes('auth/refresh');
-  if (!isPublicAuthEndpoint) {
+  if (!isPublicAuthUrl(config.url || '')) {
     const token = localStorage.getItem('access_token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -45,6 +45,100 @@ apiClient.interceptors.request.use((config) => {
   }
   return config;
 });
+
+// Cơ chế Single-Flight Auto-Refresh JWT khi Access Token hết hạn (401)
+// Đảm bảo khi nhiều API gọi song song cùng gặp 401, chỉ gọi /auth/refresh/ đúng 1 lần
+// (tránh xung đột ROTATE_REFRESH_TOKENS + BLACKLIST_AFTER_ROTATION)
+let isRefreshingToken = false;
+let pendingRefreshQueue = [];
+
+const flushRefreshQueue = (error, newAccessToken = null) => {
+  pendingRefreshQueue.forEach(({ resolve, reject }) => {
+    if (error) {
+      reject(error);
+    } else {
+      resolve(newAccessToken);
+    }
+  });
+  pendingRefreshQueue = [];
+};
+
+apiClient.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const originalRequest = error?.config;
+    const status = error?.response?.status;
+
+    if (
+      status !== 401 ||
+      !originalRequest ||
+      originalRequest._retry ||
+      isPublicAuthUrl(originalRequest.url || '')
+    ) {
+      return Promise.reject(error);
+    }
+
+    const storedRefreshToken = localStorage.getItem('refresh_token');
+    if (!storedRefreshToken) {
+      return Promise.reject(error);
+    }
+
+    if (isRefreshingToken) {
+      return new Promise((resolve, reject) => {
+        pendingRefreshQueue.push({
+          resolve: (newToken) => {
+            originalRequest.headers = {
+              ...(originalRequest.headers || {}),
+              Authorization: `Bearer ${newToken}`,
+            };
+            resolve(apiClient(originalRequest));
+          },
+          reject,
+        });
+      });
+    }
+
+    originalRequest._retry = true;
+    isRefreshingToken = true;
+
+    try {
+      const refreshRes = await axios.post(
+        `${API_BASE_URL}auth/refresh/`,
+        { refresh: storedRefreshToken },
+        { headers: { 'Content-Type': 'application/json' } }
+      );
+      const payload = refreshRes.data?.data || refreshRes.data || {};
+      const newAccess = payload.access;
+      const newRefresh = payload.refresh;
+
+      if (!newAccess) {
+        throw new Error('Refresh response did not include access token');
+      }
+
+      localStorage.setItem('access_token', newAccess);
+      if (newRefresh) {
+        localStorage.setItem('refresh_token', newRefresh);
+      }
+
+      flushRefreshQueue(null, newAccess);
+
+      originalRequest.headers = {
+        ...(originalRequest.headers || {}),
+        Authorization: `Bearer ${newAccess}`,
+      };
+      return apiClient(originalRequest);
+    } catch (refreshError) {
+      flushRefreshQueue(refreshError, null);
+      localStorage.removeItem('access_token');
+      localStorage.removeItem('refresh_token');
+      localStorage.removeItem('user_info');
+      window.dispatchEvent(new CustomEvent('auth:session-expired'));
+      return Promise.reject(refreshError);
+    } finally {
+      isRefreshingToken = false;
+    }
+  }
+);
 
 // ==================== 100% LIVE BACKEND API SERVICES ====================
 

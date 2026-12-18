@@ -312,6 +312,22 @@ export default function App() {
     setCurrentTab('dashboard');
   };
 
+  // Tự động đồng bộ giao diện khi Refresh Token thực sự hết hạn (sau 7 ngày không hoạt động)
+  useEffect(() => {
+    const onSessionExpired = () => {
+      if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+      setIsLoggedIn(false);
+      setUser(null);
+      setMyCourses([]);
+      setMyAttempts([]);
+      setIsAuthModalOpen(true);
+    };
+    window.addEventListener('auth:session-expired', onSessionExpired);
+    return () => window.removeEventListener('auth:session-expired', onSessionExpired);
+  }, []);
+
   // Chuyển đổi vai trò
   const handleSwitchRole = (newRole) => {
     const updatedUser = { ...user, role: newRole };
