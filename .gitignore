@@ -43,9 +43,12 @@ pnpm-debug.log*
 dist/
 .vite/
 
-# Temporary office files
+# Office / Word documents (bỏ qua file báo cáo Word, giữ lại file mẫu Import đề thi của Frontend)
+*.doc
+*.docx
 ~$*.docx
 ~$*.xlsx
+!front-end/public/templates/*.docx
 
 # IDE and OS files
 .history/
