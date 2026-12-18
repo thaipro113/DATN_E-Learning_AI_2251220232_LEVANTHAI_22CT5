@@ -17,7 +17,8 @@ from .serializers import (
     ChangePasswordSerializer,
     UserResponseSerializer,
     AdminUserCreateSerializer,
-    AdminUserUpdateSerializer
+    AdminUserUpdateSerializer,
+    AdminResetPasswordSerializer
 )
 from .services import AuthFlowError, AuthService, OTPService, UserService
 from .schemas import (
@@ -496,5 +497,43 @@ class AdminUserDetailAPIView(APIView):
         return success_response(
             data=None,
             message=f"Đã xóa vĩnh viễn tài khoản {target_user.email} thành công!",
+            status_code=status.HTTP_200_OK
+        )
+
+
+class AdminUserResetPasswordAPIView(APIView):
+    """
+    API Endpoint dành cho Quản trị viên (Admin) đặt lại mật khẩu mới cho tài khoản Giảng viên / Người dùng
+    trong trường hợp quên mật khẩu.
+    """
+    permission_classes = [IsAdminUserRole]
+
+    def post(self, request, user_id):
+        target_user = UserService.get_user_by_id(user_id)
+        if not target_user:
+            return error_response(
+                message="Không tìm thấy tài khoản người dùng yêu cầu.",
+                status_code=status.HTTP_404_NOT_FOUND
+            )
+
+        serializer = AdminResetPasswordSerializer(
+            data=request.data,
+            context={'target_user': target_user}
+        )
+        if not serializer.is_valid():
+            return error_response(
+                message="Mật khẩu mới không hợp lệ.",
+                errors=serializer.errors,
+                status_code=status.HTTP_400_BAD_REQUEST
+            )
+
+        UserService.admin_reset_password(
+            target_user=target_user,
+            new_password=serializer.validated_data['new_password']
+        )
+
+        return success_response(
+            data=UserResponseSerializer(target_user).data,
+            message=f"Đã đặt lại mật khẩu mới cho tài khoản {target_user.email} thành công!",
             status_code=status.HTTP_200_OK
         )

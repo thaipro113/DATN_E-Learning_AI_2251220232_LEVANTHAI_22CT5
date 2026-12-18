@@ -111,7 +111,7 @@ class FlashcardsAPITest(APITestCase):
         self.assertNotIn('ENROLLED_DECK_01', codes)
 
     def test_teacher_create_deck_and_add_cards(self):
-        """Giảng viên tạo bộ thẻ mới (mặc định DRAFT) và thêm từ vựng kèm IPA."""
+        """Giảng viên tạo bộ thẻ mới (xuất bản trực tiếp PUBLISHED, không cần chờ duyệt) và thêm từ vựng kèm IPA."""
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {self.teacher_token}')
         deck_res = self.client.post(
             reverse('flashcards:deck-list'),
@@ -124,7 +124,7 @@ class FlashcardsAPITest(APITestCase):
             format='json',
         )
         self.assertEqual(deck_res.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(deck_res.data['status'], DeckStatus.DRAFT)
+        self.assertEqual(deck_res.data['status'], DeckStatus.PUBLISHED)
         new_deck_id = deck_res.data['id']
 
         card_res = self.client.post(

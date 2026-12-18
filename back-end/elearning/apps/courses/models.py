@@ -16,6 +16,7 @@ class CourseStatus(models.TextChoices):
 class MaterialType(models.TextChoices):
     PDF = 'PDF', _('Tài liệu PDF')
     DOCX = 'DOCX', _('Tài liệu Word')
+    PPTX = 'PPTX', _('Slide PowerPoint (PPT/PPTX)')
     MP3 = 'MP3', _('Tệp âm thanh MP3')
     OTHER = 'OTHER', _('Tài liệu khác')
 
@@ -44,7 +45,16 @@ class Category(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.slug:
-            self.slug = slugify(self.name)
+            import unicodedata
+            raw_name = (self.name or 'category').replace('đ', 'd').replace('Đ', 'D')
+            ascii_name = unicodedata.normalize('NFKD', raw_name).encode('ascii', 'ignore').decode('ascii')
+            base_slug = slugify(ascii_name) or 'danh-muc'
+            slug = base_slug
+            counter = 1
+            while Category.objects.filter(slug=slug).exclude(pk=self.pk).exists():
+                slug = f"{base_slug}-{counter}"
+                counter += 1
+            self.slug = slug
         super().save(*args, **kwargs)
 
 

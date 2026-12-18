@@ -63,6 +63,7 @@ export const authAPI = {
   createUser: (data) => apiClient.post('auth/users/', data),
   updateUser: (userId, data) => apiClient.patch(`auth/users/${userId}/`, data),
   deleteUser: (userId) => apiClient.delete(`auth/users/${userId}/`),
+  adminResetPassword: (userId, data) => apiClient.post(`auth/users/${userId}/reset-password/`, data),
 };
 
 export const courseAPI = {
@@ -124,6 +125,8 @@ export const learningAPI = {
     }),
   getMyPaymentOrders: () => apiClient.get('learning/payments/my-orders/'),
   getAdminPaymentOrders: (params = {}) => apiClient.get('learning/payments/admin-orders/', { params }),
+  adminPaymentOrderAction: (orderCode, action) =>
+    apiClient.post(`learning/payments/admin-orders/${orderCode}/action/`, { action }),
 };
 
 export const assessmentAPI = {

@@ -278,15 +278,15 @@ export default function TeacherFlashcardManager({ user, onBackToDashboard }) {
         accessScope: resolvedAccessScope,
         isPublic: isPublicDeck,
         category: 'teacher',
-        // Đề tài mới tạo của Giảng viên ở trạng thái Bản nháp, cần thêm từ vựng trước khi gửi thẩm định
-        status: 'DRAFT',
+        // Bộ thẻ Giảng viên tạo được xuất bản trực tiếp theo phạm vi truy cập (không cần quy trình duyệt trung gian)
+        status: 'PUBLISHED',
         created_at: new Date().toISOString().split('T')[0],
       };
       const updatedDecks = [...customDecks, newDeck];
       saveStoredCustomDecks(updatedDecks);
       setCustomDecks(updatedDecks);
       setSelectedDeckId(newDeck.id);
-      showToast('Đã tạo đề tài mới dạng bản nháp. Hãy thêm từ vựng trước khi gửi thẩm định!');
+      showToast('Đã tạo và xuất bản đề tài từ vựng mới thành công! Hãy thêm từ vựng ngay.');
 
       // Lưu chính thức vào database backend
       try {
@@ -301,7 +301,7 @@ export default function TeacherFlashcardManager({ user, onBackToDashboard }) {
           courseTitle: newDeck.courseTitle,
           accessScope: newDeck.accessScope,
           isPublic: newDeck.isPublic,
-          status: 'DRAFT',
+          status: 'PUBLISHED',
         }).catch(err => console.warn('Lỗi lưu deck vào DB:', err));
       } catch (err) {}
     } else {
@@ -955,26 +955,9 @@ export default function TeacherFlashcardManager({ user, onBackToDashboard }) {
                             <i className="fa-solid fa-graduation-cap"></i> Khóa: {deck.courseTitle}
                           </span>
                         )}
-                        {deck.status === 'DRAFT' && (
-                          <span style={{ fontSize: '0.66rem', fontWeight: '800', padding: '1px 6px', borderRadius: '4px', backgroundColor: '#f1f5f9', color: '#475569', border: '1px solid #cbd5e1' }}>
-                            📝 Bản nháp
-                          </span>
-                        )}
-                        {deck.status === 'PENDING' && (
-                          <span style={{ fontSize: '0.66rem', fontWeight: '800', padding: '1px 6px', borderRadius: '4px', backgroundColor: '#fef3c7', color: '#b45309', border: '1px solid #fde68a' }}>
-                            ⏳ Chờ phản biện duyệt
-                          </span>
-                        )}
-                        {deck.status === 'PUBLISHED' && (
-                          <span style={{ fontSize: '0.66rem', fontWeight: '800', padding: '1px 6px', borderRadius: '4px', backgroundColor: '#dcfce7', color: '#15803d', border: '1px solid #bbf7d0' }}>
-                            ✓ Đã lên web
-                          </span>
-                        )}
-                        {deck.status === 'REJECTED' && (
-                          <span style={{ fontSize: '0.66rem', fontWeight: '800', padding: '1px 6px', borderRadius: '4px', backgroundColor: '#fee2e2', color: '#b91c1c', border: '1px solid #fecaca' }}>
-                            ⚠️ Cần sửa
-                          </span>
-                        )}
+                        <span style={{ fontSize: '0.66rem', fontWeight: '800', padding: '1px 6px', borderRadius: '4px', backgroundColor: '#dcfce7', color: '#15803d', border: '1px solid #bbf7d0' }}>
+                          ✓ Đang xuất bản
+                        </span>
                         {deck.accessScope === 'PUBLIC' || deck.isPublic ? (
                           <span style={{ fontSize: '0.66rem', fontWeight: '800', padding: '1px 6px', borderRadius: '4px', backgroundColor: '#ecfdf5', color: '#059669', border: '1px solid #d1fae5' }} title="Tất cả học viên đều được học">
                             🌐 Tự do (Public)
@@ -1042,157 +1025,29 @@ export default function TeacherFlashcardManager({ user, onBackToDashboard }) {
                 boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
               }}
             >
-              {/* Thông báo tình trạng thẩm định của đề tài đang chọn */}
-              {currentDeck.status === 'DRAFT' && (
-                <div
-                  style={{
-                    backgroundColor: '#f8fafc',
-                    border: '1px solid #cbd5e1',
-                    borderRadius: '10px',
-                    padding: '14px 18px',
-                    marginBottom: '18px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: '12px',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', flex: 1, minWidth: '280px' }}>
-                    <i className="fa-solid fa-file-pen" style={{ color: '#0284c7', fontSize: '1.2rem', marginTop: '2px' }}></i>
-                    <div>
-                      <div style={{ fontWeight: '800', color: '#0f172a', fontSize: '0.9rem' }}>
-                        Đề tài đang ở trạng thái Bản nháp (Đang biên soạn)
-                      </div>
-                      <div style={{ color: '#64748b', fontSize: '0.84rem', marginTop: '4px' }}>
-                        {cards.length === 0
-                          ? 'Đề tài hiện chưa có từ vựng nào. Hãy thêm từ vựng, phiên âm và ví dụ ngữ cảnh trước khi gửi sang Hội đồng Thẩm định.'
-                          : `Đã soạn ${cards.length} từ vựng. Bạn có thể tiếp tục bổ sung hoặc nhấn nút "Gửi Thẩm Định" bên cạnh để chuyển sang Hội đồng Phê duyệt.`}
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleSubmitDeckForReview(currentDeck.id)}
-                    disabled={cards.length === 0}
-                    style={{
-                      padding: '9px 18px',
-                      backgroundColor: cards.length > 0 ? '#0284c7' : '#94a3b8',
-                      color: '#ffffff',
-                      border: 'none',
-                      borderRadius: '8px',
-                      fontWeight: '700',
-                      fontSize: '0.84rem',
-                      cursor: cards.length > 0 ? 'pointer' : 'not-allowed',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      boxShadow: cards.length > 0 ? '0 2px 6px rgba(2, 132, 199, 0.25)' : 'none',
-                    }}
-                    title={cards.length === 0 ? 'Cần có ít nhất 1 từ vựng để gửi thẩm định' : 'Gửi thẩm định đề tài này'}
-                  >
-                    <i className="fa-solid fa-paper-plane"></i>
-                    <span>Gửi Thẩm Định Đề Tài ({cards.length} từ)</span>
-                  </button>
-                </div>
-              )}
-
-              {currentDeck.status === 'REJECTED' && (
-                <div
-                  style={{
-                    backgroundColor: '#fef2f2',
-                    border: '1px solid #fca5a5',
-                    borderRadius: '10px',
-                    padding: '14px 18px',
-                    marginBottom: '18px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    flexWrap: 'wrap',
-                    gap: '12px',
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', flex: 1, minWidth: '280px' }}>
-                    <i className="fa-solid fa-triangle-exclamation" style={{ color: '#dc2626', fontSize: '1.2rem', marginTop: '2px' }}></i>
-                    <div>
-                      <div style={{ fontWeight: '800', color: '#991b1b', fontSize: '0.9rem' }}>
-                        Đề tài bị Hội đồng Thẩm định yêu cầu chỉnh sửa & phản biện
-                      </div>
-                      <div style={{ color: '#b91c1c', fontSize: '0.84rem', marginTop: '4px', whiteSpace: 'pre-wrap' }}>
-                        {currentDeck.rejectionReason || 'Vui lòng kiểm tra lại chất lượng từ vựng, phiên âm hoặc ví dụ ngữ cảnh.'}
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleResubmitDeck(currentDeck.id)}
-                    style={{
-                      padding: '8px 16px',
-                      backgroundColor: '#dc2626',
-                      color: '#ffffff',
-                      border: 'none',
-                      borderRadius: '8px',
-                      fontWeight: '700',
-                      fontSize: '0.82rem',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                    }}
-                  >
-                    <i className="fa-solid fa-paper-plane"></i>
-                    <span>Gửi lại Thẩm định</span>
-                  </button>
-                </div>
-              )}
-
-              {currentDeck.status === 'PENDING' && (
-                <div
-                  style={{
-                    backgroundColor: currentDeck.is_resubmitted ? '#eff6ff' : '#fffbeb',
-                    border: `1px solid ${currentDeck.is_resubmitted ? '#bfdbfe' : '#fcd34d'}`,
-                    borderRadius: '10px',
-                    padding: '12px 16px',
-                    marginBottom: '18px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '10px',
-                    color: currentDeck.is_resubmitted ? '#1d4ed8' : '#92400e',
-                    fontSize: '0.84rem',
-                    fontWeight: '600',
-                  }}
-                >
-                  <i className={currentDeck.is_resubmitted ? "fa-solid fa-arrows-rotate" : "fa-solid fa-clock-rotate-left"} style={{ color: currentDeck.is_resubmitted ? '#2563eb' : '#d97706', fontSize: '1.1rem' }}></i>
-                  <span>
-                    {currentDeck.is_resubmitted
-                      ? 'Đề tài đã được cập nhật và gửi duyệt lại. Đang chờ Hội đồng Thẩm định xem xét.'
-                      : 'Đề tài đang ở trạng thái Chờ phản biện phê duyệt. Sau khi Thẩm định viên kiểm định đạt chuẩn sẽ tự động xuất bản lên web cho học viên.'}
-                  </span>
-                </div>
-              )}
-
-              {currentDeck.status === 'PUBLISHED' && (
-                <div
-                  style={{
-                    backgroundColor: '#f0fdf4',
-                    border: '1px solid #86efac',
-                    borderRadius: '10px',
-                    padding: '12px 16px',
-                    marginBottom: '18px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '10px',
-                    color: '#166534',
-                    fontSize: '0.84rem',
-                    fontWeight: '600',
-                  }}
-                >
-                  <i className="fa-solid fa-circle-check" style={{ color: '#16a34a', fontSize: '1.1rem' }}></i>
-                  <span>
-                    Đề tài đã được <strong>Thẩm định & Phê duyệt xuất bản</strong> công khai trên web cho toàn bộ học viên ôn luyện.
-                  </span>
-                </div>
-              )}
+              {/* Thông báo trạng thái hiển thị trực tiếp của đề tài */}
+              <div
+                style={{
+                  backgroundColor: '#f0fdf4',
+                  border: '1px solid #86efac',
+                  borderRadius: '10px',
+                  padding: '12px 16px',
+                  marginBottom: '18px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  color: '#166534',
+                  fontSize: '0.84rem',
+                  fontWeight: '600',
+                }}
+              >
+                <i className="fa-solid fa-circle-check" style={{ color: '#16a34a', fontSize: '1.1rem' }}></i>
+                <span>
+                  {currentDeck.accessScope === 'PUBLIC' || currentDeck.isPublic
+                    ? <>Đề tài đang <strong>hiển thị trực tiếp công khai</strong> trong kho Flashcards cho toàn bộ học viên ôn luyện (không cần chờ duyệt).</>
+                    : <>Đề tài đang <strong>hiển thị trực tiếp</strong> cho học viên đã đăng ký khóa học liên kết (không cần chờ duyệt).</>}
+                </span>
+              </div>
 
               {/* Header Bảng từ vựng */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>

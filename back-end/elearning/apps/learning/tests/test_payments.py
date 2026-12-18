@@ -197,3 +197,43 @@ class AutomatedPaymentAPITest(APITestCase):
         self.assertIn('streak', res.data['data'])
         self.assertIn('xp', res.data['data'])
         self.assertIn('completed_lessons_count', res.data['data'])
+
+    def test_admin_resolve_pending_payment_order_confirm_and_cancel(self):
+        """Admin xác nhận thủ công đơn PENDING -> PAID + mở khóa học; hoặc hủy đơn PENDING -> CANCELLED."""
+        ord_confirm = PaymentOrder.objects.create(
+            order_code='TLADMCONF1',
+            student=self.student,
+            course=self.paid_course,
+            gateway=PaymentGateway.SEPAY_VIETQR,
+            amount=Decimal('299000.00'),
+            status=PaymentStatus.PENDING,
+            transfer_content='TLADMCONF1',
+        )
+        ord_cancel = PaymentOrder.objects.create(
+            order_code='TLADMCANC1',
+            student=self.student,
+            course=self.paid_course,
+            gateway=PaymentGateway.SEPAY_VIETQR,
+            amount=Decimal('299000.00'),
+            status=PaymentStatus.PENDING,
+            transfer_content='TLADMCANC1',
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {self.admin_tokens['access']}")
+        res_cancel = self.client.post(
+            reverse('learning:payment_admin_order_action', kwargs={'order_code': ord_cancel.order_code}),
+            {'action': 'CANCEL'},
+            format='json',
+        )
+        self.assertEqual(res_cancel.status_code, status.HTTP_200_OK)
+        ord_cancel.refresh_from_db()
+        self.assertEqual(ord_cancel.status, PaymentStatus.CANCELLED)
+
+        res_confirm = self.client.post(
+            reverse('learning:payment_admin_order_action', kwargs={'order_code': ord_confirm.order_code}),
+            {'action': 'CONFIRM'},
+            format='json',
+        )
+        self.assertEqual(res_confirm.status_code, status.HTTP_200_OK)
+        ord_confirm.refresh_from_db()
+        self.assertEqual(ord_confirm.status, PaymentStatus.PAID)
+        self.assertTrue(Enrollment.objects.filter(student=self.student, course=self.paid_course).exists())

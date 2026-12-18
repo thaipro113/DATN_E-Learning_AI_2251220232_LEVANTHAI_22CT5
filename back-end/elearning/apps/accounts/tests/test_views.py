@@ -442,3 +442,29 @@ class AccountsAPITest(APITestCase):
         payload = {'is_active': False}
         response = self.client.patch(detail_url, payload)
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_admin_reset_teacher_password_success_and_permission(self):
+        """Admin đặt lại mật khẩu cho giảng viên quên mật khẩu; giảng viên đăng nhập được ngay; học viên bị chặn 403."""
+        teacher = CustomUser.objects.create_user(
+            email='forgot_teacher@example.com',
+            password='OldPassword123!',
+            full_name='Forgot Teacher',
+            role=UserRole.TEACHER,
+            is_email_verified=True,
+        )
+        reset_url = reverse('accounts:admin_user_reset_password', kwargs={'user_id': teacher.id})
+
+        # Học viên không được phép -> 403
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {self.tokens['access']}")
+        res_forbidden = self.client.post(reset_url, {'new_password': 'NewTeacherPass99!', 'confirm_password': 'NewTeacherPass99!'})
+        self.assertEqual(res_forbidden.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Admin đặt lại mật khẩu -> 200
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {self.admin_tokens['access']}")
+        res_ok = self.client.post(reset_url, {'new_password': 'NewTeacherPass99!', 'confirm_password': 'NewTeacherPass99!'})
+        self.assertEqual(res_ok.status_code, status.HTTP_200_OK)
+
+        # Giảng viên đăng nhập bằng mật khẩu mới thành công
+        self.client.credentials()
+        login_res = self.client.post(self.login_url, {'email': teacher.email, 'password': 'NewTeacherPass99!'})
+        self.assertEqual(login_res.status_code, status.HTTP_200_OK)

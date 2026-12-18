@@ -17,6 +17,7 @@ from .views import (
     SimulatePaymentAPIView,
     MyPaymentOrdersAPIView,
     AdminPaymentOrdersAPIView,
+    AdminPaymentOrderActionAPIView,
 )
 
 app_name = 'learning'
@@ -44,6 +45,7 @@ urlpatterns = [
     path('payments/create/', CreatePaymentOrderAPIView.as_view(), name='payment_create'),
     path('payments/my-orders/', MyPaymentOrdersAPIView.as_view(), name='payment_my_orders'),
     path('payments/admin-orders/', AdminPaymentOrdersAPIView.as_view(), name='payment_admin_orders'),
+    path('payments/admin-orders/<str:order_code>/action/', AdminPaymentOrderActionAPIView.as_view(), name='payment_admin_order_action'),
     path('payments/vnpay-verify/', VNPayVerifyReturnAPIView.as_view(), name='payment_vnpay_verify'),
     path('payments/vnpay-ipn/', VNPayIPNWebhookAPIView.as_view(), name='payment_vnpay_ipn'),
     path('payments/webhook/sepay/', SePayWebhookAPIView.as_view(), name='payment_webhook_sepay'),

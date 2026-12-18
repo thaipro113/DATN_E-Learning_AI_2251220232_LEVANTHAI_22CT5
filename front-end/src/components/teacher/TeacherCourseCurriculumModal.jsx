@@ -455,6 +455,7 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
       setAddingMaterialLessonId(null);
       setMaterialTitle('');
       setMaterialUrl('');
+      setMaterialType('PDF');
       setMaterialSizeBytes(2048000);
       setMaterialFileName('');
       setToastMsg('✓ Đã lưu tài liệu đính kèm cho bài học thành công!');
@@ -462,7 +463,12 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
       if (onCourseUpdated) onCourseUpdated();
     } catch (err) {
       console.error('Lỗi khi lưu tài liệu:', err);
-      setToastMsg('Có lỗi xảy ra khi lưu tài liệu. Vui lòng thử lại.');
+      const errData = err.response?.data;
+      const firstFieldErr = errData?.errors && typeof errData.errors === 'object'
+        ? Object.values(errData.errors).flat().join('; ')
+        : '';
+      const serverMsg = firstFieldErr || errData?.message || errData?.detail;
+      setToastMsg(serverMsg ? `Lỗi lưu tài liệu: ${serverMsg}` : 'Có lỗi xảy ra khi lưu tài liệu (tệp có thể vượt quá dung lượng cho phép 25MB). Vui lòng thử lại.');
     }
   };
 
@@ -1689,6 +1695,7 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
                                     setAddingMaterialLessonId(les.id);
                                     setMaterialTitle('');
                                     setMaterialUrl('');
+                                    setMaterialType('PDF');
                                     setMaterialFileName('');
                                   }
                                 }}
@@ -1788,7 +1795,30 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
                                     }}
                                   >
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                      <i className={`fa-solid ${(mat.file_type || mat.file_type_display) === 'PDF' ? 'fa-file-pdf' : 'fa-file-word'}`} style={{ color: (mat.file_type || mat.file_type_display) === 'PDF' ? '#dc2626' : '#0284c7' }}></i>
+                                      {(() => {
+                                        const ft = String(mat.file_type || '').toUpperCase();
+                                        const iconClass =
+                                          ft === 'PDF'
+                                            ? 'fa-file-pdf'
+                                            : ft === 'PPTX' || ft === 'PPT'
+                                            ? 'fa-file-powerpoint'
+                                            : ft === 'MP3'
+                                            ? 'fa-file-audio'
+                                            : ft === 'DOCX'
+                                            ? 'fa-file-word'
+                                            : 'fa-file-lines';
+                                        const iconColor =
+                                          ft === 'PDF'
+                                            ? '#dc2626'
+                                            : ft === 'PPTX' || ft === 'PPT'
+                                            ? '#ea580c'
+                                            : ft === 'MP3'
+                                            ? '#7c3aed'
+                                            : ft === 'DOCX'
+                                            ? '#0284c7'
+                                            : '#475569';
+                                        return <i className={`fa-solid ${iconClass}`} style={{ color: iconColor }}></i>;
+                                      })()}
                                       <span style={{ fontWeight: '600', color: '#334155' }}>{mat.title}</span>
                                       <span style={{ color: '#94a3b8', fontSize: '0.7rem' }}>
                                         ({mat.file_size_bytes ? (mat.file_size_bytes > 1048576 ? `${(mat.file_size_bytes / 1048576).toFixed(1)} MB` : `${Math.round(mat.file_size_bytes / 1024)} KB`) : '2 MB'})
@@ -1903,14 +1933,21 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
                                     onChange={(e) => {
                                       const file = e.target.files?.[0];
                                       if (file) {
+                                        if (file.size > 25 * 1024 * 1024) {
+                                          setToastMsg('Tệp vượt quá giới hạn 25MB. Vui lòng nén tệp hoặc dán đường dẫn URL (Google Drive / OneDrive).');
+                                          e.target.value = '';
+                                          return;
+                                        }
                                         setMaterialFileName(file.name);
                                         if (!materialTitle.trim()) {
                                           setMaterialTitle(file.name.replace(/\.[^/.]+$/, ''));
                                         }
-                                        const ext = file.name.split('.').pop().toUpperCase();
+                                        const ext = (file.name.split('.').pop() || '').toUpperCase();
                                         if (ext === 'PDF') setMaterialType('PDF');
                                         else if (['DOC', 'DOCX'].includes(ext)) setMaterialType('DOCX');
+                                        else if (['PPT', 'PPTX'].includes(ext)) setMaterialType('PPTX');
                                         else if (['MP3', 'WAV', 'M4A'].includes(ext)) setMaterialType('MP3');
+                                        else setMaterialType('OTHER');
                                         
                                         setMaterialSizeBytes(file.size);
 
@@ -1947,8 +1984,10 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
                                       style={{ padding: '8px', borderRadius: '4px', border: '1px solid var(--border-color)', fontSize: '0.82rem' }}
                                     >
                                       <option value="PDF">Tệp PDF</option>
-                                      <option value="DOCX">Tệp Word (DOCX)</option>
+                                      <option value="DOCX">Tệp Word (DOC/DOCX)</option>
+                                      <option value="PPTX">Slide PowerPoint (PPT/PPTX)</option>
                                       <option value="MP3">Tệp Audio (MP3)</option>
+                                      <option value="OTHER">Tài liệu khác (ZIP/Khác)</option>
                                     </select>
                                   </div>
                                   <input

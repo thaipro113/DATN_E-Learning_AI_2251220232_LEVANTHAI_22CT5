@@ -335,6 +335,36 @@ class AdminUserUpdateSerializer(serializers.ModelSerializer):
         return value
 
 
+class AdminResetPasswordSerializer(serializers.Serializer):
+    """
+    Serializer dành cho Quản trị viên (Admin) cấp lại / đặt lại mật khẩu mới cho tài khoản
+    (đặc biệt khi Giảng viên quên mật khẩu và liên hệ Quản trị viên hỗ trợ).
+    """
+    new_password = serializers.CharField(
+        required=True,
+        write_only=True,
+        min_length=8,
+        style={'input_type': 'password'},
+        help_text="Mật khẩu mới tối thiểu 8 ký tự"
+    )
+    confirm_password = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        write_only=True,
+        style={'input_type': 'password'},
+        help_text="Xác nhận lại mật khẩu mới"
+    )
+
+    def validate(self, attrs):
+        new_password = attrs.get('new_password')
+        confirm_password = attrs.get('confirm_password')
+        if confirm_password and new_password != confirm_password:
+            raise serializers.ValidationError({"confirm_password": "Mật khẩu xác nhận không trùng khớp."})
+        target_user = self.context.get('target_user')
+        validate_password(new_password, user=target_user)
+        return attrs
+
+
 class ChangePasswordSerializer(serializers.Serializer):
     """
     Serializer tiếp nhận và thẩm định yêu cầu đổi mật khẩu.

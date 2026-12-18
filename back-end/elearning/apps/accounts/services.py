@@ -749,3 +749,24 @@ class UserService:
         Admin xóa vĩnh viễn tài khoản người dùng khỏi hệ thống.
         """
         target_user.delete()
+
+    @staticmethod
+    def admin_reset_password(target_user: CustomUser, new_password: str) -> CustomUser:
+        """
+        Admin đặt lại mật khẩu mới cho tài khoản (hỗ trợ Giảng viên / Người dùng quên mật khẩu).
+        Đồng thời mở khóa tạm thời nếu trước đó bị khóa do nhập sai nhiều lần.
+        """
+        target_user.set_password(new_password)
+        target_user.failed_login_attempts = 0
+        target_user.locked_until = None
+        target_user.is_email_verified = True
+        target_user.save(
+            update_fields=[
+                'password',
+                'failed_login_attempts',
+                'locked_until',
+                'is_email_verified',
+                'updated_at',
+            ]
+        )
+        return target_user

@@ -11,7 +11,8 @@ from .views import (
     UserProfileView,
     ChangePasswordView,
     AdminUserListAPIView,
-    AdminUserDetailAPIView
+    AdminUserDetailAPIView,
+    AdminUserResetPasswordAPIView
 )
 
 app_name = 'accounts'
@@ -34,4 +35,5 @@ urlpatterns = [
     # Quản trị người dùng (Admin User Management)
     path('users/', AdminUserListAPIView.as_view(), name='admin_user_list'),
     path('users/<uuid:user_id>/', AdminUserDetailAPIView.as_view(), name='admin_user_detail'),
+    path('users/<uuid:user_id>/reset-password/', AdminUserResetPasswordAPIView.as_view(), name='admin_user_reset_password'),
 ]

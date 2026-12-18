@@ -586,449 +586,228 @@ export default function FlashcardStudyView({
         </div>
       </div>
 
-      {/* 1. THANH ĐIỀU HƯỚNG BỘ THẺ ĐANG HỌC & CHỌN NHANH CHỦ ĐỀ (Thiết kế tinh gọn, vào là học ngay) */}
+      {/* 1. THANH CHỌN CHỦ ĐỀ FLASHCARD (KIỂU SELECT GỌN GÀNG, DỄ CHỌN TRÊN PC & MOBILE) */}
       <div
         style={{
           backgroundColor: 'var(--bg-surface, #ffffff)',
           borderRadius: '14px',
           border: '1px solid var(--border-card, #e2e8f0)',
-          padding: '12px 18px',
-          marginBottom: '14px',
+          padding: '14px 18px',
+          marginBottom: '16px',
           display: 'flex',
           flexDirection: 'column',
-          gap: '10px',
+          gap: '12px',
+          boxShadow: '0 2px 8px rgba(0,0,0,0.02)',
         }}
       >
-        {/* Dòng 1: Thông tin bộ thẻ đang chọn + Bộ chọn dropdown + Nút mở rộng lưới */}
+        {/* Hàng 1: Bộ lọc phân loại & Select chọn chủ đề từ vựng */}
         <div
           style={{
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'space-between',
+            gap: '10px',
             flexWrap: 'wrap',
-            gap: '12px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-            <span
-              style={{
-                fontSize: '0.78rem',
-                fontWeight: '800',
-                color: currentDeck.color,
-                backgroundColor: `${currentDeck.color}15`,
-                padding: '3px 9px',
-                borderRadius: '6px',
-              }}
+          {/* Select phân loại bộ thẻ */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <label
+              htmlFor="flashcard-category-select"
+              style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: '700', whiteSpace: 'nowrap' }}
             >
-              {currentDeck.level}
-            </span>
-
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-                <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: '800', color: '#0f172a' }}>
-                  {currentDeck.title}
-                </h3>
-                {currentDeck.courseTitle && (
-                  <span style={{ fontSize: '0.72rem', color: '#0284c7', backgroundColor: '#e0f2fe', padding: '1px 6px', borderRadius: '4px', fontWeight: '700' }}>
-                    Khóa: {currentDeck.courseTitle}
-                  </span>
-                )}
-              </div>
-              <span style={{ fontSize: '0.78rem', color: '#64748b' }}>
-                Đã thuộc {deckMasteredCount}/{allDeckCards.length} từ ({progressPercent}%) • {currentDeck.authorRole === 'TEACHER' ? `GV ${currentDeck.author}` : currentDeck.authorRole === 'ADMIN' ? 'Hệ thống chuẩn CEFR' : 'Sổ tay cá nhân'}
-              </span>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            {/* Dropdown chuyển nhanh bộ thẻ */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: '600' }}>Đổi chủ đề:</span>
-              <select
-                value={selectedDeckId}
-                onChange={(e) => {
-                  setSelectedDeckId(e.target.value);
-                  setIsDecksExpanded(false);
-                }}
-                style={{
-                  height: '34px',
-                  padding: '0 10px',
-                  borderRadius: '8px',
-                  border: '1px solid #cbd5e1',
-                  backgroundColor: '#ffffff',
-                  fontSize: '0.82rem',
-                  fontWeight: '700',
-                  color: '#334155',
-                  cursor: 'pointer',
-                  outline: 'none',
-                  maxWidth: '220px',
-                }}
-              >
-                {allDecks.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    [{d.level}] {d.title} ({d.cards?.length || 0} từ)
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Nút Mở rộng / Thu gọn lưới danh mục chủ đề */}
-            <button
-              type="button"
-              onClick={() => setIsDecksExpanded((prev) => !prev)}
+              <i className="fa-solid fa-filter" style={{ marginRight: '5px', color: '#0284c7' }}></i>
+              Phân loại:
+            </label>
+            <select
+              id="flashcard-category-select"
+              value={deckCategoryFilter}
+              onChange={(e) => {
+                const nextCat = e.target.value;
+                setDeckCategoryFilter(nextCat);
+                if (nextCat !== 'teacher') setTeacherFilter('ALL');
+                const nextMatches = allDecks.filter((deck) => {
+                  if (nextCat === 'system') return deck.category === 'system' || deck.authorRole === 'ADMIN';
+                  if (nextCat === 'teacher') return deck.category === 'teacher' || deck.authorRole === 'TEACHER';
+                  if (nextCat === 'personal') return deck.category === 'personal' || deck.id === 'custom_personal' || deck.authorRole === 'STUDENT';
+                  return true;
+                });
+                if (nextMatches.length > 0 && !nextMatches.some((d) => d.id === selectedDeckId)) {
+                  setSelectedDeckId(nextMatches[0].id);
+                }
+              }}
               style={{
-                height: '34px',
+                height: '38px',
                 padding: '0 12px',
                 borderRadius: '8px',
                 border: '1px solid #cbd5e1',
-                backgroundColor: isDecksExpanded ? '#0284c7' : '#f8fafc',
-                color: isDecksExpanded ? '#ffffff' : '#334155',
-                fontSize: '0.8rem',
+                backgroundColor: '#f8fafc',
+                fontSize: '0.84rem',
                 fontWeight: '700',
+                color: '#334155',
                 cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                transition: 'all 0.15s ease',
+                outline: 'none',
               }}
-              title={isDecksExpanded ? 'Thu gọn danh sách để quay lại học thẻ' : 'Mở danh mục đầy đủ các chủ đề'}
             >
-              <i className={isDecksExpanded ? 'fa-solid fa-chevron-up' : 'fa-solid fa-table-cells-large'}></i>
-              <span>{isDecksExpanded ? 'Thu gọn' : `Xem tất cả chủ đề (${allDecks.length})`}</span>
-            </button>
+              <option value="ALL">Tất cả ({allDecks.length} chủ đề)</option>
+              <option value="system">Chuẩn CEFR ({allDecks.filter((d) => d.category === 'system' || d.authorRole === 'ADMIN').length})</option>
+              <option value="teacher">Giảng viên & Khóa học ({allDecks.filter((d) => d.category === 'teacher' || d.authorRole === 'TEACHER').length})</option>
+              <option value="personal">Sổ tay cá nhân ({allDecks.filter((d) => d.category === 'personal' || d.id === 'custom_personal' || d.authorRole === 'STUDENT').length})</option>
+            </select>
+          </div>
+
+          {/* Select lọc theo Giảng viên (hiển thị khi có giảng viên) */}
+          {availableTeachers.length > 0 && (deckCategoryFilter === 'ALL' || deckCategoryFilter === 'teacher') && (
+            <select
+              aria-label="Lọc theo giảng viên"
+              value={teacherFilter}
+              onChange={(e) => {
+                const nextTeacher = e.target.value;
+                setTeacherFilter(nextTeacher);
+                if (nextTeacher !== 'ALL') setDeckCategoryFilter('teacher');
+                const nextMatches = allDecks.filter((deck) =>
+                  nextTeacher === 'ALL' ? true : deck.author === nextTeacher
+                );
+                if (nextMatches.length > 0 && !nextMatches.some((d) => d.id === selectedDeckId)) {
+                  setSelectedDeckId(nextMatches[0].id);
+                }
+              }}
+              style={{
+                height: '38px',
+                padding: '0 12px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                backgroundColor: '#f8fafc',
+                fontSize: '0.84rem',
+                fontWeight: '600',
+                color: '#334155',
+                cursor: 'pointer',
+                outline: 'none',
+              }}
+            >
+              <option value="ALL">Tất cả giảng viên</option>
+              {availableTeachers.map((t, idx) => (
+                <option key={idx} value={t}>GV: {t}</option>
+              ))}
+            </select>
+          )}
+
+          {/* Select chính chọn Chủ đề Flashcard */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 280px', minWidth: '240px' }}>
+            <label
+              htmlFor="flashcard-topic-select"
+              style={{ fontSize: '0.8rem', color: '#0f172a', fontWeight: '800', whiteSpace: 'nowrap' }}
+            >
+              <i className="fa-solid fa-book-bookmark" style={{ marginRight: '5px', color: '#0284c7' }}></i>
+              Chủ đề học:
+            </label>
+            <select
+              id="flashcard-topic-select"
+              value={selectedDeckId}
+              onChange={(e) => {
+                setSelectedDeckId(e.target.value);
+              }}
+              style={{
+                flex: 1,
+                height: '38px',
+                padding: '0 12px',
+                borderRadius: '8px',
+                border: '1.5px solid #0284c7',
+                backgroundColor: '#ffffff',
+                fontSize: '0.86rem',
+                fontWeight: '700',
+                color: '#0f172a',
+                cursor: 'pointer',
+                outline: 'none',
+                minWidth: 0,
+              }}
+            >
+              {(() => {
+                const list = filteredDecks.length > 0 ? filteredDecks : allDecks;
+                const sysList = list.filter((d) => d.category === 'system' || d.authorRole === 'ADMIN');
+                const teacherList = list.filter(
+                  (d) => (d.category === 'teacher' || d.authorRole === 'TEACHER') && !sysList.includes(d)
+                );
+                const personalList = list.filter((d) => !sysList.includes(d) && !teacherList.includes(d));
+                const renderOpt = (d) => {
+                  const total = d.cards?.length || 0;
+                  const mastered = (d.cards || []).filter((c) => masteredWordIds.includes(c.id)).length;
+                  return (
+                    <option key={d.id} value={d.id}>
+                      [{d.level}] {d.title} ({total} từ · đã thuộc {mastered}/{total})
+                    </option>
+                  );
+                };
+                return (
+                  <>
+                    {sysList.length > 0 && (
+                      <optgroup label="Chuẩn hệ thống CEFR">
+                        {sysList.map(renderOpt)}
+                      </optgroup>
+                    )}
+                    {teacherList.length > 0 && (
+                      <optgroup label="Bộ thẻ Giảng viên & Khóa học">
+                        {teacherList.map(renderOpt)}
+                      </optgroup>
+                    )}
+                    {personalList.length > 0 && (
+                      <optgroup label="Sổ tay cá nhân">
+                        {personalList.map(renderOpt)}
+                      </optgroup>
+                    )}
+                  </>
+                );
+              })()}
+            </select>
           </div>
         </div>
 
-        {/* Dòng 2: Dải chip cuộn ngang các chủ đề (Bấm vào là đổi từ vựng ngay tức thì) */}
-        <div
-          style={{
-            display: 'flex',
-            gap: '8px',
-            overflowX: 'auto',
-            paddingBottom: '4px',
-            scrollbarWidth: 'thin',
-          }}
-        >
-          {allDecks.map((d) => {
-            const isSel = d.id === selectedDeckId;
-            return (
-              <button
-                key={d.id}
-                type="button"
-                onClick={() => {
-                  setSelectedDeckId(d.id);
-                  setIsDecksExpanded(false);
-                }}
-                style={{
-                  flexShrink: 0,
-                  padding: '5px 12px',
-                  borderRadius: '20px',
-                  border: isSel ? `1.5px solid ${d.color}` : '1px solid #e2e8f0',
-                  backgroundColor: isSel ? `${d.color}15` : '#ffffff',
-                  color: isSel ? d.color : '#475569',
-                  fontSize: '0.78rem',
-                  fontWeight: isSel ? '800' : '600',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  transition: 'all 0.15s ease',
-                }}
-              >
-                <span
-                  style={{
-                    fontSize: '0.7rem',
-                    fontWeight: '800',
-                    backgroundColor: isSel ? d.color : '#f1f5f9',
-                    color: isSel ? '#ffffff' : '#64748b',
-                    padding: '1px 5px',
-                    borderRadius: '4px',
-                  }}
-                >
-                  {d.level}
-                </span>
-                <span>{d.title}</span>
-                <span style={{ fontSize: '0.72rem', opacity: 0.75 }}>({d.cards?.length || 0})</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 2. KHỐI LƯỚI DANH MỤC ĐẦY ĐỦ (Chỉ hiển thị khi người dùng bấm "Xem tất cả chủ đề") */}
-      {isDecksExpanded && (
-        <div
-          style={{
-            backgroundColor: '#ffffff',
-            borderRadius: '16px',
-            border: '1px solid #e2e8f0',
-            padding: '16px 20px',
-            marginBottom: '20px',
-            boxShadow: '0 4px 12px rgba(0,0,0,0.03)',
-          }}
-        >
-          {/* Thanh tiêu đề mở rộng + Lọc danh mục */}
+        {/* Hàng 2: Thông tin chi tiết bộ thẻ đang chọn */}
+        {currentDeck && (
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
               flexWrap: 'wrap',
-              gap: '12px',
-              marginBottom: '16px',
-              paddingBottom: '12px',
-              borderBottom: '1px solid #f1f5f9',
+              gap: '10px',
+              paddingTop: '10px',
+              borderTop: '1px solid #f1f5f9',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-              <button
-                type="button"
-                onClick={() => { setDeckCategoryFilter('ALL'); setTeacherFilter('ALL'); }}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <span
                 style={{
-                  padding: '5px 12px',
-                  borderRadius: '16px',
-                  border: 'none',
-                  backgroundColor: deckCategoryFilter === 'ALL' ? '#0284c7' : '#f1f5f9',
-                  color: deckCategoryFilter === 'ALL' ? '#ffffff' : '#475569',
-                  fontSize: '0.78rem',
-                  fontWeight: '700',
-                  cursor: 'pointer',
+                  fontSize: '0.76rem',
+                  fontWeight: '800',
+                  color: currentDeck.color,
+                  backgroundColor: `${currentDeck.color}15`,
+                  padding: '3px 9px',
+                  borderRadius: '6px',
                 }}
               >
-                <span>Tất Cả ({allDecks.length})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => { setDeckCategoryFilter('system'); setTeacherFilter('ALL'); }}
-                style={{
-                  padding: '5px 12px',
-                  borderRadius: '16px',
-                  border: 'none',
-                  backgroundColor: deckCategoryFilter === 'system' ? '#0284c7' : '#f1f5f9',
-                  color: deckCategoryFilter === 'system' ? '#ffffff' : '#475569',
-                  fontSize: '0.78rem',
-                  fontWeight: '700',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                }}
-              >
-                <i className="fa-solid fa-shield-halved"></i>
-                <span>Chuẩn CEFR ({allDecks.filter((d) => d.category === 'system' || d.authorRole === 'ADMIN').length})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => { setDeckCategoryFilter('teacher'); }}
-                style={{
-                  padding: '5px 12px',
-                  borderRadius: '16px',
-                  border: 'none',
-                  backgroundColor: deckCategoryFilter === 'teacher' ? '#0284c7' : '#f1f5f9',
-                  color: deckCategoryFilter === 'teacher' ? '#ffffff' : '#475569',
-                  fontSize: '0.78rem',
-                  fontWeight: '700',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                }}
-              >
-                <i className="fa-solid fa-chalkboard-user"></i>
-                <span>Giảng viên ({allDecks.filter((d) => d.category === 'teacher' || d.authorRole === 'TEACHER').length})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => { setDeckCategoryFilter('personal'); setTeacherFilter('ALL'); }}
-                style={{
-                  padding: '5px 12px',
-                  borderRadius: '16px',
-                  border: 'none',
-                  backgroundColor: deckCategoryFilter === 'personal' ? '#0284c7' : '#f1f5f9',
-                  color: deckCategoryFilter === 'personal' ? '#ffffff' : '#475569',
-                  fontSize: '0.78rem',
-                  fontWeight: '700',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                }}
-              >
-                <i className="fa-solid fa-book-bookmark"></i>
-                <span>Sổ tay ({allDecks.filter((d) => d.category === 'personal' || d.id === 'custom_personal' || d.authorRole === 'STUDENT').length})</span>
-              </button>
+                {currentDeck.level}
+              </span>
+              <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: '800', color: '#0f172a' }}>
+                {currentDeck.title}
+              </h3>
+              {currentDeck.courseTitle && (
+                <span style={{ fontSize: '0.72rem', color: '#0284c7', backgroundColor: '#e0f2fe', padding: '2px 7px', borderRadius: '5px', fontWeight: '700' }}>
+                  Khóa: {currentDeck.courseTitle}
+                </span>
+              )}
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              {/* Dropdown giảng viên */}
-              {availableTeachers.length > 0 && (
-                <select
-                  value={teacherFilter}
-                  onChange={(e) => {
-                    setTeacherFilter(e.target.value);
-                    if (e.target.value !== 'ALL') setDeckCategoryFilter('teacher');
-                  }}
-                  style={{
-                    height: '32px',
-                    padding: '0 8px',
-                    borderRadius: '6px',
-                    border: '1px solid #cbd5e1',
-                    fontSize: '0.78rem',
-                    color: '#334155',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <option value="ALL">Tất cả giảng viên</option>
-                  {availableTeachers.map((t, idx) => (
-                    <option key={idx} value={t}>{t}</option>
-                  ))}
-                </select>
-              )}
-
-              {/* Ô tìm kiếm */}
-              <div style={{ position: 'relative', width: '200px' }}>
-                <i
-                  className="fa-solid fa-magnifying-glass"
-                  style={{
-                    position: 'absolute',
-                    left: '8px',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    fontSize: '0.72rem',
-                    color: '#94a3b8',
-                  }}
-                ></i>
-                <input
-                  type="text"
-                  placeholder="Tìm chủ đề..."
-                  value={deckSearchQuery}
-                  onChange={(e) => setDeckSearchQuery(e.target.value)}
-                  style={{
-                    height: '32px',
-                    width: '100%',
-                    padding: '0 8px 0 26px',
-                    borderRadius: '6px',
-                    border: '1px solid #cbd5e1',
-                    fontSize: '0.78rem',
-                    outline: 'none',
-                    boxSizing: 'border-box',
-                  }}
-                />
-              </div>
-
-              {/* Nút đóng */}
-              <button
-                type="button"
-                onClick={() => setIsDecksExpanded(false)}
-                style={{
-                  height: '32px',
-                  padding: '0 10px',
-                  borderRadius: '6px',
-                  border: '1px solid #cbd5e1',
-                  backgroundColor: '#f1f5f9',
-                  color: '#475569',
-                  fontSize: '0.78rem',
-                  fontWeight: '700',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                }}
-              >
-                <i className="fa-solid fa-xmark"></i>
-                <span>Đóng</span>
-              </button>
+            <div style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: '600' }}>
+              Đã thuộc <strong style={{ color: '#059669' }}>{deckMasteredCount}/{allDeckCards.length}</strong> từ ({progressPercent}%) •{' '}
+              {currentDeck.authorRole === 'TEACHER'
+                ? `GV ${currentDeck.author}`
+                : currentDeck.authorRole === 'ADMIN'
+                ? 'Hệ thống chuẩn CEFR'
+                : 'Sổ tay cá nhân'}
             </div>
           </div>
-
-          {/* Lưới các card chủ đề */}
-          {filteredDecks.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '30px 20px', color: '#64748b' }}>
-              <p style={{ margin: 0, fontSize: '0.85rem' }}>Không tìm thấy bộ thẻ nào phù hợp.</p>
-            </div>
-          ) : (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '12px' }}>
-              {filteredDecks.map((deck) => {
-                const isSelected = selectedDeckId === deck.id;
-                const totalInDeck = deck.cards?.length || 0;
-                const masteredInDeck = (deck.cards || []).filter((c) => masteredWordIds.includes(c.id)).length;
-                const percent = totalInDeck > 0 ? Math.round((masteredInDeck / totalInDeck) * 100) : 0;
-
-                return (
-                  <div
-                    key={deck.id}
-                    onClick={() => {
-                      setSelectedDeckId(deck.id);
-                      setIsDecksExpanded(false);
-                      setTimeout(() => {
-                        studySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                      }, 50);
-                    }}
-                    style={{
-                      backgroundColor: isSelected ? '#f0f9ff' : '#ffffff',
-                      borderRadius: '12px',
-                      padding: '14px 16px',
-                      border: isSelected ? '2px solid #0284c7' : '1px solid #e2e8f0',
-                      cursor: 'pointer',
-                      transition: 'all 0.15s ease',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between',
-                    }}
-                    title="Nhấp để học ngay bộ thẻ này"
-                  >
-                    <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span style={{ fontSize: '0.72rem', fontWeight: '800', color: deck.color, backgroundColor: `${deck.color}15`, padding: '2px 6px', borderRadius: '4px' }}>
-                            {deck.level}
-                          </span>
-                          <span style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: '600' }}>
-                            {deck.authorRole === 'TEACHER' ? deck.author : deck.authorRole === 'ADMIN' ? 'Hệ thống' : 'Cá nhân'}
-                          </span>
-                        </div>
-                        <span style={{ fontSize: '0.74rem', fontWeight: '700', color: '#64748b' }}>
-                          {masteredInDeck}/{totalInDeck} từ
-                        </span>
-                      </div>
-
-                      <h4 style={{ margin: '0 0 4px 0', fontSize: '0.92rem', fontWeight: '800', color: '#0f172a' }}>
-                        {deck.title}
-                      </h4>
-
-                      <p style={{ margin: '0 0 10px 0', fontSize: '0.75rem', color: '#64748b', lineHeight: '1.4' }}>
-                        {deck.description}
-                      </p>
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: '6px', paddingTop: '6px', borderTop: '1px solid #f1f5f9' }}>
-                      <span style={{ fontSize: '0.72rem', color: isSelected ? '#0284c7' : '#94a3b8', fontWeight: '700' }}>
-                        {isSelected ? '✓ Đang học' : `${percent}% hoàn thành`}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: '0.72rem',
-                          fontWeight: '700',
-                          color: '#0284c7',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                        }}
-                      >
-                        <span>Học ngay</span>
-                        <i className="fa-solid fa-arrow-right" style={{ fontSize: '0.65rem' }}></i>
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
+        )}
+      </div>
 
       {/* =========================================================================
           CHẾ ĐỘ 1: HỌC THẺ TƯƠNG TÁC (FLASHCARD STUDY MODE)

@@ -237,6 +237,20 @@ class CoursesAPITest(APITestCase):
         del_res = self.client.delete(delete_url)
         self.assertEqual(del_res.status_code, status.HTTP_200_OK)
 
+        # Kiểm tra đính kèm Slide PowerPoint (PPTX) hoạt động bình thường
+        pptx_res = self.client.post(
+            material_create_url,
+            {
+                'title': 'Slide Bai Giang Present Simple',
+                'file_url': 'data:application/vnd.openxmlformats-officedocument.presentationml.presentation;base64,UEsDBBQ=',
+                'file_type': MaterialType.PPTX,
+                'file_size_bytes': 1536000,
+            },
+            format='json',
+        )
+        self.assertEqual(pptx_res.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(pptx_res.data['data']['file_type'], MaterialType.PPTX)
+
     def test_course_review_create_update_and_admin_delete(self):
         """Học viên gửi/cập nhật đánh giá khóa học, xem thống kê sao; Admin có quyền xóa, Học viên bị 403."""
         review_url = reverse('courses:course_reviews', kwargs={'course_id': str(self.course.id)})

@@ -505,3 +505,28 @@ class AdminPaymentOrdersAPIView(APIView):
             status_code=status.HTTP_200_OK
         )
 
+
+class AdminPaymentOrderActionAPIView(APIView):
+    """
+    Quản trị viên xử lý đối soát thủ công các đơn thanh toán Đang chờ (PENDING):
+    - action='CONFIRM': Xác nhận đã nhận tiền & tự động mở khóa học cho học viên.
+    - action='CANCEL': Hủy đơn hàng chờ thanh toán.
+    """
+    permission_classes = [IsAdminUserRole]
+
+    def post(self, request, order_code):
+        action_val = str(request.data.get('action') or '').upper().strip()
+        ok, msg, order = PaymentService.admin_resolve_order(
+            order_code=order_code,
+            action=action_val,
+            admin_user=request.user,
+        )
+        if not ok:
+            return error_response(message=msg, status_code=status.HTTP_400_BAD_REQUEST)
+
+        return success_response(
+            data=PaymentOrderSerializer(order).data if order else None,
+            message=msg,
+            status_code=status.HTTP_200_OK
+        )
+

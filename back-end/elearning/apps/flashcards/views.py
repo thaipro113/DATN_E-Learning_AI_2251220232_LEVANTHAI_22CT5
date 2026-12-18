@@ -143,8 +143,11 @@ class FlashcardDeckViewSet(viewsets.ModelViewSet):
             else:
                 category = DeckCategory.PERSONAL
 
-        status_val = DeckStatus.DRAFT
-        if user.role == UserRole.ADMIN or category == DeckCategory.PERSONAL:
+        # Bộ thẻ do Admin, Giảng viên hoặc Sổ tay cá nhân tạo được xuất bản trực tiếp (trừ khi truyền rõ status=DRAFT)
+        requested_status = serializer.validated_data.get('status')
+        if requested_status in [DeckStatus.DRAFT, DeckStatus.PUBLISHED]:
+            status_val = requested_status
+        else:
             status_val = DeckStatus.PUBLISHED
 
         serializer.save(

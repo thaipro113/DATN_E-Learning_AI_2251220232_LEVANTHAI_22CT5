@@ -538,3 +538,52 @@ class PaymentService:
         }
         ok, msg, updated_order = cls.process_sepay_webhook(sim_payload, bypass_api_key=True)
         return ok, msg, {'order': updated_order}
+
+    @classmethod
+    def admin_resolve_order(
+        cls,
+        order_code: str,
+        action: str,
+        admin_user: CustomUser,
+    ) -> Tuple[bool, str, Optional[PaymentOrder]]:
+        """
+        Quản trị viên xử lý thủ công các đơn hàng đang chờ (PENDING) hoặc hết hạn (EXPIRED):
+        - CONFIRM: Xác nhận đã nhận tiền (đối soát thủ công khi webhook sự cố/học viên ghi sai nội dung) -> PAID & mở khóa học.
+        - CANCEL: Hủy đơn hàng chờ thanh toán quá lâu / học viên bỏ ngang.
+        """
+        order = PaymentOrder.objects.select_related('student', 'course', 'enrollment').filter(
+            order_code=order_code
+        ).first()
+        if not order:
+            return False, f"Không tìm thấy đơn hàng '{order_code}'.", None
+
+        normalized_action = str(action or '').upper().strip()
+        if normalized_action == 'CONFIRM':
+            if order.status == PaymentStatus.PAID:
+                return True, "Đơn hàng này đã được thanh toán trước đó.", order
+            return cls._complete_order_and_enroll(
+                order_id=order.id,
+                transaction_id=f"ADMIN-{order.order_code}",
+                response_code='00',
+                bank_code='ADMIN_MANUAL',
+                raw_payload={
+                    'resolved_by': admin_user.email,
+                    'action': 'CONFIRM',
+                    'resolved_at': timezone.now().isoformat(),
+                },
+            )
+
+        if normalized_action == 'CANCEL':
+            if order.status == PaymentStatus.PAID:
+                return False, "Không thể hủy đơn hàng đã thanh toán thành công.", order
+            order.status = PaymentStatus.CANCELLED
+            order.gateway_response_code = 'ADMIN_CANCELLED'
+            order.raw_webhook_payload = {
+                'resolved_by': admin_user.email,
+                'action': 'CANCEL',
+                'resolved_at': timezone.now().isoformat(),
+            }
+            order.save(update_fields=['status', 'gateway_response_code', 'raw_webhook_payload', 'updated_at'])
+            return True, f"Đã hủy đơn hàng chờ thanh toán {order.order_code}.", order
+
+        return False, "Hành động không hợp lệ. Chỉ chấp nhận 'CONFIRM' hoặc 'CANCEL'.", order

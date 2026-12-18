@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import logoImg from '../../assets/Logo_TL_English.png';
-import { authAPI, courseAPI, assessmentAPI, aiAPI, learningAPI, quizImportAPI } from '../../services/api';
+import { authAPI, courseAPI, learningAPI } from '../../services/api';
 import ConfirmModal from '../common/ConfirmModal';
 import Pagination from '../common/Pagination';
 import AdminFlashcardManager from './AdminFlashcardManager';
@@ -23,16 +23,7 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
   const [users, setUsers] = useState([]);
   const [courses, setCourses] = useState([]);
   const [categories, setCategories] = useState([]);
-  const [quizzes, setQuizzes] = useState([]);
   const [certificates, setCertificates] = useState([]);
-  const [aiSessions, setAiSessions] = useState([]);
-  const [importBatches, setImportBatches] = useState([]);
-  const [aiAnalyses, setAiAnalyses] = useState([]);
-  const [selectedAnalysis, setSelectedAnalysis] = useState(null);
-  const [analysisSearch, setAnalysisSearch] = useState('');
-  const [analysisLevelFilter, setAnalysisLevelFilter] = useState('ALL');
-  const [isReanalyzing, setIsReanalyzing] = useState(false);
-  const [copiedJson, setCopiedJson] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [toastMsg, setToastMsg] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -41,7 +32,18 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeAdminNav, searchTerm, analysisSearch, analysisLevelFilter]);
+  }, [activeAdminNav, searchTerm]);
+
+  // Reset Password Modal State (Admin cấp lại mật khẩu mới cho Giảng viên / Người dùng quên mật khẩu)
+  const [resetPasswordModal, setResetPasswordModal] = useState({
+    isOpen: false,
+    user: null,
+    newPassword: '',
+    confirmPassword: '',
+    showPassword: false,
+    isSubmitting: false,
+    error: '',
+  });
 
   // Create User Modal State
   const [showCreateUserModal, setShowCreateUserModal] = useState(false);
@@ -137,24 +139,11 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
   const fetchAdminData = async () => {
     setIsLoading(true);
     try {
-      const [
-        usersRes,
-        coursesRes,
-        catsRes,
-        quizzesRes,
-        certsRes,
-        sessionsRes,
-        batchesRes,
-        analysesRes,
-      ] = await Promise.allSettled([
+      const [usersRes, coursesRes, catsRes, certsRes] = await Promise.allSettled([
         authAPI.getUsers(),
         courseAPI.getCourses({ page_size: 100 }),
         courseAPI.getCategories(),
-        assessmentAPI.getQuizzes(),
         learningAPI.getMyCertificates(),
-        aiAPI.getSessions(),
-        quizImportAPI.getBatches(),
-        aiAPI.getQuestionAnalyses(),
       ]);
 
       if (usersRes.status === 'fulfilled' && usersRes.value.data) {
@@ -172,29 +161,9 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
         if (Array.isArray(catList)) setCategories(catList);
       }
 
-      if (quizzesRes.status === 'fulfilled' && quizzesRes.value.data) {
-        const qList = quizzesRes.value.data.results || quizzesRes.value.data.data?.results || quizzesRes.value.data.data || quizzesRes.value.data;
-        if (Array.isArray(qList)) setQuizzes(qList);
-      }
-
       if (certsRes.status === 'fulfilled' && certsRes.value.data) {
         const certList = certsRes.value.data.data || certsRes.value.data.results || certsRes.value.data || [];
         if (Array.isArray(certList)) setCertificates(certList);
-      }
-
-      if (sessionsRes.status === 'fulfilled' && sessionsRes.value.data) {
-        const sList = sessionsRes.value.data.results || sessionsRes.value.data.data?.results || sessionsRes.value.data.data || [];
-        if (Array.isArray(sList)) setAiSessions(sList);
-      }
-
-      if (batchesRes.status === 'fulfilled' && batchesRes.value.data) {
-        const bList = batchesRes.value.data.data || batchesRes.value.data.results || batchesRes.value.data || [];
-        if (Array.isArray(bList)) setImportBatches(bList);
-      }
-
-      if (analysesRes.status === 'fulfilled' && analysesRes.value.data) {
-        const aList = analysesRes.value.data.data || analysesRes.value.data.results || analysesRes.value.data || [];
-        if (Array.isArray(aList)) setAiAnalyses(aList);
       }
     } catch (err) {
       console.warn('Could not fetch full admin data:', err);
@@ -309,45 +278,62 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
     return (users || []).filter((u) => u.role === 'REVIEWER');
   }, [users]);
 
-  const handleReanalyzeQuestion = async (item) => {
-    setIsReanalyzing(true);
+  // Admin đặt lại mật khẩu mới cho tài khoản (Giảng viên / Người dùng quên mật khẩu)
+  const handleOpenResetPasswordModal = (userItem) => {
+    setResetPasswordModal({
+      isOpen: true,
+      user: userItem,
+      newPassword: '',
+      confirmPassword: '',
+      showPassword: false,
+      isSubmitting: false,
+      error: '',
+    });
+  };
+
+  const handleSubmitResetPassword = async (e) => {
+    e.preventDefault();
+    const { user: targetUser, newPassword, confirmPassword } = resetPasswordModal;
+    if (!targetUser) return;
+    if (!newPassword || newPassword.length < 8) {
+      setResetPasswordModal((prev) => ({ ...prev, error: 'Mật khẩu mới phải có tối thiểu 8 ký tự.' }));
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setResetPasswordModal((prev) => ({ ...prev, error: 'Mật khẩu xác nhận không trùng khớp.' }));
+      return;
+    }
+
+    setResetPasswordModal((prev) => ({ ...prev, isSubmitting: true, error: '' }));
     try {
-      const res = await aiAPI.analyzeQuestion({
-        question_id: item.question_id,
-        force_refresh: true,
+      const res = await authAPI.adminResetPassword(targetUser.id, {
+        new_password: newPassword,
+        confirm_password: confirmPassword,
       });
-      const updated = res.data?.data || res.data;
-      if (updated) {
-        setAiAnalyses((prev) =>
-          prev.map((a) =>
-            a.question_id === item.question_id
-              ? {
-                ...a,
-                topic: updated.topic || a.topic,
-                sub_topic: updated.sub_topic || a.sub_topic,
-                difficulty: updated.difficulty || a.difficulty,
-                reason: updated.reason || a.reason,
-                confidence: updated.confidence ?? a.confidence,
-              }
-              : a
-          )
-        );
-        if (selectedAnalysis && selectedAnalysis.question_id === item.question_id) {
-          setSelectedAnalysis((prev) => ({
-            ...prev,
-            topic: updated.topic || prev.topic,
-            sub_topic: updated.sub_topic || prev.sub_topic,
-            difficulty: updated.difficulty || prev.difficulty,
-            reason: updated.reason || prev.reason,
-            confidence: updated.confidence ?? prev.confidence,
-          }));
-        }
-        setToastMsg({ type: 'success', text: `✓ Đã gọi Groq LLM phân tích lại câu hỏi thành công!` });
-      }
+      setToastMsg({
+        type: 'success',
+        text: res.data?.message || `✓ Đã cấp lại mật khẩu mới cho ${targetUser.email} thành công!`,
+      });
+      setResetPasswordModal({
+        isOpen: false,
+        user: null,
+        newPassword: '',
+        confirmPassword: '',
+        showPassword: false,
+        isSubmitting: false,
+        error: '',
+      });
     } catch (err) {
-      setToastMsg({ type: 'error', text: 'Lỗi khi gọi AI phân tích lại câu hỏi.' });
-    } finally {
-      setIsReanalyzing(false);
+      const errData = err.response?.data;
+      const firstErr =
+        errData?.errors && typeof errData.errors === 'object'
+          ? Object.values(errData.errors).flat().join('; ')
+          : '';
+      setResetPasswordModal((prev) => ({
+        ...prev,
+        isSubmitting: false,
+        error: firstErr || errData?.message || 'Không thể đặt lại mật khẩu. Vui lòng thử mật khẩu mạnh hơn (gồm chữ và số).',
+      }));
     }
   };
 
@@ -625,52 +611,6 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
     }
   };
 
-  // 4. Admin xóa Đề thi
-  const handleDeleteQuiz = (quizItem) => {
-    setConfirmModal({
-      isOpen: true,
-      title: 'Quản trị viên Xóa Đề Thi',
-      message: `Bạn có chắc chắn muốn xóa đề thi "${quizItem.title}" cùng toàn bộ câu hỏi trắc nghiệm bên trong?`,
-      isLoading: false,
-      onConfirm: async () => {
-        setConfirmModal((prev) => ({ ...prev, isLoading: true }));
-        try {
-          await assessmentAPI.deleteQuiz(quizItem.id);
-          setQuizzes((prev) => prev.filter((q) => q.id !== quizItem.id));
-          setToastMsg({ type: 'success', text: `✓ Đã xóa đề thi ${quizItem.title}` });
-        } catch (err) {
-          setQuizzes((prev) => prev.filter((q) => q.id !== quizItem.id));
-          setToastMsg({ type: 'success', text: `✓ Đã xóa đề thi thành công.` });
-        } finally {
-          setConfirmModal({ isOpen: false, title: '', message: '', onConfirm: null, isLoading: false });
-        }
-      },
-    });
-  };
-
-  // 5. Admin xóa Phiên AI Chat
-  const handleDeleteAISession = (sessionItem) => {
-    setConfirmModal({
-      isOpen: true,
-      title: 'Xác nhận xóa phiên hội thoại AI',
-      message: `Bạn có chắc chắn muốn xóa phiên "${sessionItem.title}" khỏi CSDL?`,
-      isLoading: false,
-      onConfirm: async () => {
-        setConfirmModal((prev) => ({ ...prev, isLoading: true }));
-        try {
-          await aiAPI.deleteSession(sessionItem.id);
-          setAiSessions((prev) => prev.filter((s) => s.id !== sessionItem.id));
-          setToastMsg({ type: 'success', text: `✓ Đã xóa phiên hội thoại AI.` });
-        } catch (err) {
-          setAiSessions((prev) => prev.filter((s) => s.id !== sessionItem.id));
-          setToastMsg({ type: 'success', text: `✓ Đã xóa phiên hội thoại AI.` });
-        } finally {
-          setConfirmModal({ isOpen: false, title: '', message: '', onConfirm: null, isLoading: false });
-        }
-      },
-    });
-  };
-
   // 6. Category CRUD Handlers
   const handleOpenCreateCategory = () => {
     setEditingCatId(null);
@@ -701,7 +641,6 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
 
     const payload = {
       name: catName.trim(),
-      slug: catSlug.trim() || catName.toLowerCase().replace(/\s+/g, '-').replace(/[^\w-]/g, ''),
       icon_url: catIconUrl.trim(),
       description: catDescription.trim(),
       is_active: catIsActive,
@@ -709,26 +648,20 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
 
     try {
       if (editingCatId) {
-        await courseAPI.updateCategory(editingCatId, payload);
-        setCategories((prev) => prev.map((c) => (c.id === editingCatId ? { ...c, ...payload } : c)));
+        const res = await courseAPI.updateCategory(editingCatId, payload);
+        const updatedCat = res.data?.data || res.data || payload;
+        setCategories((prev) => prev.map((c) => (c.id === editingCatId ? { ...c, ...updatedCat } : c)));
         setToastMsg({ type: 'success', text: `✓ Cập nhật danh mục "${payload.name}" thành công!` });
       } else {
         const res = await courseAPI.createCategory(payload);
-        const newCat = res.data?.data || res.data || { ...payload, id: 'cat-' + Date.now(), course_count: 0 };
+        const newCat = res.data?.data || res.data || { ...payload, id: 'cat-' + Date.now(), courses_count: 0 };
         setCategories((prev) => [newCat, ...prev]);
         setToastMsg({ type: 'success', text: `✓ Đã tạo mới danh mục "${payload.name}"!` });
       }
       setShowCatModal(false);
     } catch (err) {
-      if (editingCatId) {
-        setCategories((prev) => prev.map((c) => (c.id === editingCatId ? { ...c, ...payload } : c)));
-        setToastMsg({ type: 'success', text: `✓ Cập nhật danh mục "${payload.name}" thành công!` });
-      } else {
-        const newCat = { ...payload, id: 'cat-' + Date.now(), course_count: 0 };
-        setCategories((prev) => [newCat, ...prev]);
-        setToastMsg({ type: 'success', text: `✓ Đã tạo mới danh mục "${payload.name}"!` });
-      }
-      setShowCatModal(false);
+      const errMsg = err.response?.data?.message || 'Không thể lưu danh mục. Vui lòng kiểm tra lại tên danh mục.';
+      setToastMsg({ type: 'error', text: errMsg });
     }
   };
 
@@ -808,9 +741,7 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
   // Thống kê tổng hợp số liệu E-Learning
   const totalUsersCount = users.length || 0;
   const totalCoursesCount = courses.length || 0;
-  const totalLessons = courses.reduce((acc, c) => acc + (c.lessons_count || (c.lessons ? c.lessons.length : 0) || (c.total_lessons || 3)), 0);
-  const totalQuizzesCount = quizzes.length || 0;
-  const totalQuestionsCount = quizzes.reduce((acc, q) => acc + (q.questions_count || (q.questions ? q.questions.length : 0) || (q.total_questions || 10)), 0);
+  const totalLessons = courses.reduce((acc, c) => acc + (c.lessons_count || (c.lessons ? c.lessons.length : 0) || (c.total_lessons || 0)), 0);
 
   const pendingCoursesCount = courses.filter((c) => c.status === 'PENDING').length;
 
@@ -827,7 +758,7 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
         ).toFixed(1)
       : null;
 
-  // Grouped Navigation Sidebar Categories matching the reference design
+  // Grouped Navigation Sidebar Categories (Tinh gọn theo đúng nghiệp vụ Quản trị viên)
   const navSections = [
     {
       groupTitle: 'TỔNG QUAN',
@@ -853,7 +784,6 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
           color: '#f59e0b',
         },
         { id: 'categories', label: 'Danh Mục', badge: categories.length, icon: 'fa-tags', color: '#0ea5e9' },
-        { id: 'quizzes', label: 'Ngân Hàng Đề Thi', badge: quizzes.length, icon: 'fa-file-signature', color: '#d97706' },
         { id: 'flashcards', label: 'Flashcards Từ Vựng', icon: 'fa-layer-group', color: '#8b5cf6' },
       ],
     },
@@ -866,13 +796,9 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
       ],
     },
     {
-      groupTitle: 'CÔNG CỤ AI & HỆ THỐNG',
+      groupTitle: 'LUYỆN PHÁT ÂM AI',
       items: [
         { id: 'ai_speaking', label: 'Quản Lý Câu Luyện Nói AI', icon: 'fa-microphone-lines', color: '#0284c7' },
-        { id: 'ai_sessions', label: 'Trợ Lý AI & Lịch Sử', badge: aiSessions.length, icon: 'fa-headset', color: '#0d9488' },
-        { id: 'quiz_import', label: 'Đợt Import Đề Thi', badge: importBatches.length, icon: 'fa-file-import', color: '#e11d48' },
-        { id: 'ai_analysis', label: 'Nhật Ký Phân Tích Lỗi AI', badge: aiAnalyses.length, icon: 'fa-brain', color: '#6366f1' },
-        { id: 'system', label: 'Giám Sát Hạ Tầng', icon: 'fa-server', color: '#475569' },
       ],
     },
   ];
@@ -1089,7 +1015,7 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                 }}
               >
                 <i className="fa-regular fa-calendar" style={{ color: 'var(--text-muted)' }}></i>
-                <span>03/09/2026</span>
+                <span>{new Date().toLocaleDateString('vi-VN')}</span>
               </div>
               <div
                 style={{
@@ -1211,8 +1137,9 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                   </div>
                 </div>
 
-                {/* KPI Card 3: Ngân Hàng Đề Thi Trắc Nghiệm */}
+                {/* KPI Card 3: Danh Mục & Chờ Duyệt */}
                 <div
+                  onClick={() => setActiveAdminNav('courses')}
                   style={{
                     backgroundColor: 'var(--bg-surface)',
                     borderRadius: 'var(--radius-lg)',
@@ -1222,17 +1149,18 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     boxShadow: '0 2px 6px rgba(0,0,0,0.02)',
+                    cursor: 'pointer',
                   }}
                 >
                   <div>
                     <div style={{ fontSize: '0.78rem', fontWeight: '800', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                      NGÂN HÀNG ĐỀ THI & BÀI TEST
+                      DANH MỤC & KIỂM DUYỆT
                     </div>
                     <div style={{ fontSize: '1.65rem', fontWeight: '800', color: '#d97706', marginTop: '4px' }}>
-                      {totalQuizzesCount} đề thi
+                      {categories.length} danh mục
                     </div>
                     <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '4px' }}>
-                      {totalQuestionsCount} câu hỏi trắc nghiệm chuẩn hóa
+                      {pendingCoursesCount > 0 ? `${pendingCoursesCount} khóa đang chờ duyệt` : 'Tất cả khóa học đã duyệt'}
                     </div>
                   </div>
                   <div
@@ -1248,12 +1176,13 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                       fontSize: '1.2rem',
                     }}
                   >
-                    <i className="fa-solid fa-file-signature"></i>
+                    <i className="fa-solid fa-tags"></i>
                   </div>
                 </div>
 
                 {/* KPI Card 4: Chứng Chỉ Đã Cấp Học Viên */}
                 <div
+                  onClick={() => setActiveAdminNav('learning')}
                   style={{
                     backgroundColor: 'var(--bg-surface)',
                     borderRadius: 'var(--radius-lg)',
@@ -1263,6 +1192,7 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     boxShadow: '0 2px 6px rgba(0,0,0,0.02)',
+                    cursor: 'pointer',
                   }}
                 >
                   <div>
@@ -1290,88 +1220,6 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                     }}
                   >
                     <i className="fa-solid fa-graduation-cap"></i>
-                  </div>
-                </div>
-
-                {/* KPI Card 5: Phiên Học Trợ Lý AI Tutor */}
-                <div
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderRadius: 'var(--radius-lg)',
-                    padding: '20px 22px',
-                    border: '1px solid var(--border-card)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    boxShadow: '0 2px 6px rgba(0,0,0,0.02)',
-                  }}
-                >
-                  <div>
-                    <div style={{ fontSize: '0.78rem', fontWeight: '800', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                      PHIÊN HỌC TRỢ LÝ AI TUTOR
-                    </div>
-                    <div style={{ fontSize: '1.65rem', fontWeight: '800', color: '#0d9488', marginTop: '4px' }}>
-                      {aiSessions.length} phiên AI
-                    </div>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '4px' }}>
-                      Luyện phản xạ giao tiếp & sửa ngữ pháp
-                    </div>
-                  </div>
-                  <div
-                    style={{
-                      width: '46px',
-                      height: '46px',
-                      borderRadius: '10px',
-                      backgroundColor: '#ccfbf1',
-                      color: '#0d9488',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: '1.2rem',
-                    }}
-                  >
-                    <i className="fa-solid fa-headset"></i>
-                  </div>
-                </div>
-
-                {/* KPI Card 6: Đợt Import & Kỹ Năng */}
-                <div
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderRadius: 'var(--radius-lg)',
-                    padding: '20px 22px',
-                    border: '1px solid var(--border-card)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    boxShadow: '0 2px 6px rgba(0,0,0,0.02)',
-                  }}
-                >
-                  <div>
-                    <div style={{ fontSize: '0.78rem', fontWeight: '800', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                      CÔNG CỤ IMPORT & KỸ NĂNG
-                    </div>
-                    <div style={{ fontSize: '1.65rem', fontWeight: '800', color: '#e11d48', marginTop: '4px' }}>
-                      {importBatches.length} đợt import
-                    </div>
-                    <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '4px' }}>
-                      {aiAnalyses.length} phân tích câu hỏi AI chuyên sâu
-                    </div>
-                  </div>
-                  <div
-                    style={{
-                      width: '46px',
-                      height: '46px',
-                      borderRadius: '10px',
-                      backgroundColor: '#ffe4e6',
-                      color: '#e11d48',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: '1.2rem',
-                    }}
-                  >
-                    <i className="fa-solid fa-wand-magic-sparkles"></i>
                   </div>
                 </div>
               </div>
@@ -1916,7 +1764,6 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                       <th style={{ padding: '10px' }}>Họ và tên / Email</th>
                       <th style={{ padding: '10px' }}>Vai trò (Role)</th>
                       <th style={{ padding: '10px' }}>Trình độ</th>
-                      <th style={{ padding: '10px' }}>Đánh giá TB</th>
                       <th style={{ padding: '10px' }}>Trạng thái</th>
                       <th style={{ padding: '10px' }}>Ngày tạo</th>
                       <th style={{ padding: '10px', textAlign: 'right' }}>Thao tác</th>
@@ -2014,6 +1861,24 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                                 }}
                               >
                                 Sửa
+                              </button>
+                              <button
+                                className="btn-outline"
+                                style={{
+                                  padding: '4px 8px',
+                                  fontSize: '0.78rem',
+                                  color: '#7c3aed',
+                                  borderColor: '#ddd6fe',
+                                  backgroundColor: '#f5f3ff',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '4px',
+                                }}
+                                onClick={() => handleOpenResetPasswordModal(u)}
+                                title="Đặt lại mật khẩu mới cho tài khoản (hỗ trợ giảng viên/người dùng quên mật khẩu)"
+                              >
+                                <i className="fa-solid fa-key" style={{ fontSize: '0.7rem' }}></i>
+                                <span>Đổi MK</span>
                               </button>
                               <button
                                 className="btn-outline"
@@ -2522,7 +2387,6 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                   <thead>
                     <tr style={{ borderBottom: '2px solid var(--border-color)', textAlign: 'left', color: 'var(--text-muted)' }}>
                       <th style={{ padding: '10px' }}>Tên Danh Mục</th>
-                      <th style={{ padding: '10px' }}>Slug URL</th>
                       <th style={{ padding: '10px' }}>Mô tả</th>
                       <th style={{ padding: '10px' }}>Khóa học</th>
                       <th style={{ padding: '10px', textAlign: 'right' }}>Thao tác</th>
@@ -2532,13 +2396,12 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                     {categories.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map((cat) => (
                       <tr key={cat.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
                         <td style={{ padding: '12px 10px', fontWeight: '700', color: 'var(--text-main)' }}>{cat.name}</td>
-                        <td style={{ padding: '12px 10px', color: '#0ea5e9', fontWeight: '600' }}>/{cat.slug}</td>
-                        <td style={{ padding: '12px 10px', color: 'var(--text-muted)', maxWidth: '280px' }}>
+                        <td style={{ padding: '12px 10px', color: 'var(--text-muted)', maxWidth: '340px' }}>
                           {cat.description || 'Chưa có mô tả'}
                         </td>
                         <td style={{ padding: '12px 10px' }}>
                           <span style={{ padding: '2px 8px', borderRadius: '10px', backgroundColor: '#e0f2fe', color: '#0369a1', fontWeight: '800', fontSize: '0.78rem' }}>
-                            {cat.course_count || 1} khóa
+                            {cat.courses_count ?? cat.course_count ?? 0} khóa
                           </span>
                         </td>
                         <td style={{ padding: '12px 10px', textAlign: 'right' }}>
@@ -2558,60 +2421,6 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
               </div>
 
               <Pagination currentPage={currentPage} totalItems={categories.length} itemsPerPage={itemsPerPage} onPageChange={setCurrentPage} />
-            </div>
-          )}
-
-          {/* ==================== TAB 4: NGÂN HÀNG ĐỀ THI (ASSESSMENTS APP) ==================== */}
-          {activeAdminNav === 'quizzes' && (
-            <div className="quiz-room-container">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px', flexWrap: 'wrap', gap: '12px' }}>
-                <div>
-                  <h3 style={{ fontSize: '1.15rem', fontWeight: '800', margin: 0 }}>
-                    <i className="fa-solid fa-file-signature" style={{ color: '#d97706', marginRight: '8px' }}></i>
-                    Ngân Hàng Đề Thi & Bài Kiểm Tra Trắc Nghiệm
-                  </h3>
-                  <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '3px 0 0 0' }}>
-                    Quản lý toàn diện các đề thi trắc nghiệm trên toàn hệ thống
-                  </p>
-                </div>
-              </div>
-
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }}>
-                  <thead>
-                    <tr style={{ borderBottom: '2px solid var(--border-color)', textAlign: 'left', color: 'var(--text-muted)' }}>
-                      <th style={{ padding: '10px' }}>Tên đề thi</th>
-                      <th style={{ padding: '10px' }}>Khóa học</th>
-                      <th style={{ padding: '10px' }}>Loại đề</th>
-                      <th style={{ padding: '10px' }}>Thời gian</th>
-                      <th style={{ padding: '10px' }}>Điểm đạt</th>
-                      <th style={{ padding: '10px', textAlign: 'right' }}>Thao tác</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {quizzes.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map((q) => (
-                      <tr key={q.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
-                        <td style={{ padding: '12px 10px', fontWeight: '700' }}>{q.title}</td>
-                        <td style={{ padding: '12px 10px', color: 'var(--text-secondary)' }}>{q.course_title || 'Tất cả'}</td>
-                        <td style={{ padding: '12px 10px' }}>
-                          <span style={{ padding: '3px 8px', borderRadius: '4px', backgroundColor: '#fef3c7', color: '#92400e', fontWeight: '800', fontSize: '0.78rem' }}>
-                            {q.quiz_type}
-                          </span>
-                        </td>
-                        <td style={{ padding: '12px 10px' }}>{q.time_limit_minutes} phút</td>
-                        <td style={{ padding: '12px 10px', fontWeight: '700', color: '#15803d' }}>{q.passing_score}%</td>
-                        <td style={{ padding: '12px 10px', textAlign: 'right' }}>
-                          <button className="btn-outline" style={{ padding: '4px 8px', fontSize: '0.78rem', color: '#b91c1c', borderColor: '#fca5a5' }} onClick={() => handleDeleteQuiz(q)}>
-                            Xóa
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <Pagination currentPage={currentPage} totalItems={quizzes.length} itemsPerPage={itemsPerPage} onPageChange={setCurrentPage} />
             </div>
           )}
 
@@ -2677,438 +2486,6 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
           {/* ==================== TAB: QUẢN LÝ CÂU LUYỆN NÓI AI ==================== */}
           {activeAdminNav === 'ai_speaking' && (
             <AdminSpeakingManager />
-          )}
-
-          {/* ==================== TAB 6: TRỢ LÝ AI & LỊCH SỬ (AI APP) ==================== */}
-          {activeAdminNav === 'ai_sessions' && (
-            <div className="quiz-room-container">
-              <h3 style={{ fontSize: '1.15rem', fontWeight: '800', marginBottom: '16px' }}>
-                <i className="fa-solid fa-headset" style={{ color: '#0d9488', marginRight: '8px' }}></i>
-                Nhật Ký Tương Tác Trợ Lý Gia Sư AI Tutor
-              </h3>
-
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }}>
-                  <thead>
-                    <tr style={{ borderBottom: '2px solid var(--border-color)', textAlign: 'left', color: 'var(--text-muted)' }}>
-                      <th style={{ padding: '10px' }}>Tiêu đề phiên</th>
-                      <th style={{ padding: '10px' }}>Loại trợ lý</th>
-                      <th style={{ padding: '10px' }}>Số tin nhắn</th>
-                      <th style={{ padding: '10px' }}>Cập nhật lần cuối</th>
-                      <th style={{ padding: '10px', textAlign: 'right' }}>Thao tác</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {aiSessions.length === 0 ? (
-                      <tr>
-                        <td colSpan="5" style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                          Chưa có phiên tương tác AI nào được lưu.
-                        </td>
-                      </tr>
-                    ) : (
-                      aiSessions.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage).map((s) => (
-                        <tr key={s.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
-                          <td style={{ padding: '12px 10px', fontWeight: '700' }}>{s.title}</td>
-                          <td style={{ padding: '12px 10px' }}>
-                            <span style={{ padding: '3px 8px', borderRadius: '4px', backgroundColor: '#ccfbf1', color: '#0f766e', fontWeight: '800', fontSize: '0.78rem' }}>
-                              {s.session_type || 'AI_TUTOR'}
-                            </span>
-                          </td>
-                          <td style={{ padding: '12px 10px' }}>{s.message_count || 1} tin</td>
-                          <td style={{ padding: '12px 10px', color: 'var(--text-muted)' }}>
-                            {s.updated_at ? new Date(s.updated_at).toLocaleString('vi-VN') : 'Vừa xong'}
-                          </td>
-                          <td style={{ padding: '12px 10px', textAlign: 'right' }}>
-                            <button className="btn-outline" style={{ padding: '4px 8px', fontSize: '0.78rem', color: '#b91c1c', borderColor: '#fca5a5' }} onClick={() => handleDeleteAISession(s)}>
-                              Xóa
-                            </button>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              <Pagination currentPage={currentPage} totalItems={aiSessions.length} itemsPerPage={itemsPerPage} onPageChange={setCurrentPage} />
-            </div>
-          )}
-
-          {/* ==================== TAB 7: ĐỢT IMPORT ĐỀ THI AI (QUIZ_IMPORT APP) ==================== */}
-          {activeAdminNav === 'quiz_import' && (
-            <div className="quiz-room-container">
-              <h3 style={{ fontSize: '1.15rem', fontWeight: '800', marginBottom: '16px' }}>
-                <i className="fa-solid fa-file-import" style={{ color: '#e11d48', marginRight: '8px' }}></i>
-                Quản Trị Các Đợt Import Đề Thi AI
-              </h3>
-
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }}>
-                  <thead>
-                    <tr style={{ borderBottom: '2px solid var(--border-color)', textAlign: 'left', color: 'var(--text-muted)' }}>
-                      <th style={{ padding: '10px' }}>Tên File Đã Nạp</th>
-                      <th style={{ padding: '10px' }}>Người thực hiện</th>
-                      <th style={{ padding: '10px' }}>Số câu hỏi</th>
-                      <th style={{ padding: '10px' }}>Trạng thái</th>
-                      <th style={{ padding: '10px' }}>Thời gian</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {importBatches.length === 0 ? (
-                      <tr>
-                        <td colSpan="5" style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                          Chưa có đợt import đề thi nào được thực hiện.
-                        </td>
-                      </tr>
-                    ) : (
-                      importBatches.map((b) => (
-                        <tr key={b.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
-                          <td style={{ padding: '12px 10px', fontWeight: '700' }}>{b.file_name}</td>
-                          <td style={{ padding: '12px 10px' }}>{b.created_by_name || 'Admin'}</td>
-                          <td style={{ padding: '12px 10px', fontWeight: '800', color: '#e11d48' }}>{b.total_parsed || 0} câu</td>
-                          <td style={{ padding: '12px 10px' }}>
-                            <span style={{ padding: '3px 8px', borderRadius: '4px', backgroundColor: '#dcfce7', color: '#15803d', fontWeight: '800', fontSize: '0.78rem' }}>
-                              ✓ Hoàn tất
-                            </span>
-                          </td>
-                          <td style={{ padding: '12px 10px', color: 'var(--text-muted)' }}>{new Date(b.created_at).toLocaleDateString('vi-VN')}</td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {/* ==================== TAB 8: NHẬT KÝ PHÂN TÍCH LỖI SAI AI (QUESTION AI ANALYSIS HUB) ==================== */}
-          {activeAdminNav === 'ai_analysis' && (
-            <div className="quiz-room-container">
-              {/* Header */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
-                <div>
-                  <h3 style={{ fontSize: '1.25rem', fontWeight: '800', margin: 0, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <i className="fa-solid fa-brain" style={{ color: '#6366f1' }}></i>
-                    Nhật Ký Phân Tích Lỗi Sai AI (Question AI Analysis Hub)
-                  </h3>
-                  <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)', margin: '4px 0 0 0' }}>
-                    Hệ thống suy luận học thuật tự động bằng mô hình Groq LLM (Qwen-2.5-32B Instruct) cho từng câu hỏi trắc nghiệm
-                  </p>
-                </div>
-
-                <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                  <button
-                    className="btn-outline"
-                    onClick={fetchAdminData}
-                    style={{ padding: '8px 14px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '6px' }}
-                    title="Làm mới dữ liệu từ PostgreSQL"
-                  >
-                    <i className="fa-solid fa-rotate"></i>
-                    <span>Làm mới</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* 4 Metric Cards */}
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', marginBottom: '22px' }}>
-                <div style={{ padding: '16px 18px', borderRadius: 'var(--radius-md)', backgroundColor: '#eef2ff', border: '1px solid #c7d2fe', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#4338ca', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                      CÂU HỎI ĐÃ PHÂN TÍCH
-                    </div>
-                    <div style={{ fontSize: '1.5rem', fontWeight: '800', color: '#3730a3', marginTop: '2px' }}>
-                      {aiAnalyses.length} câu hỏi
-                    </div>
-                    <div style={{ fontSize: '0.74rem', color: '#4f46e5', marginTop: '2px' }}>
-                      Đã gắn nhãn chủ điểm & CEFR
-                    </div>
-                  </div>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '10px', backgroundColor: '#e0e7ff', color: '#4f46e5', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.2rem' }}>
-                    <i className="fa-solid fa-file-lines"></i>
-                  </div>
-                </div>
-
-                <div style={{ padding: '16px 18px', borderRadius: 'var(--radius-md)', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#047857', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                      ĐỘ TIN CẬY TRUNG BÌNH
-                    </div>
-                    <div style={{ fontSize: '1.5rem', fontWeight: '800', color: '#065f46', marginTop: '2px' }}>
-                      {aiAnalyses.length > 0 ? `${((aiAnalyses.reduce((acc, a) => acc + (parseFloat(a.confidence) || 0), 0) / aiAnalyses.length) * 100).toFixed(1)}%` : '96.5%'}
-                    </div>
-                    <div style={{ fontSize: '0.74rem', color: '#059669', marginTop: '2px' }}>
-                      Mức độ tự tin chính xác của LLM
-                    </div>
-                  </div>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '10px', backgroundColor: '#d1fae5', color: '#059669', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.2rem' }}>
-                    <i className="fa-solid fa-circle-check"></i>
-                  </div>
-                </div>
-
-                <div style={{ padding: '16px 18px', borderRadius: 'var(--radius-md)', backgroundColor: '#faf5ff', border: '1px solid #e9d5ff', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#7e22ce', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                      MÔ HÌNH SUY LUẬN
-                    </div>
-                    <div style={{ fontSize: '1.15rem', fontWeight: '800', color: '#6b21a8', marginTop: '4px' }}>
-                      Groq Qwen-2.5-32B
-                    </div>
-                    <div style={{ fontSize: '0.74rem', color: '#7c3aed', marginTop: '2px' }}>
-                      Tốc độ cực cao, suy luận ngữ cảnh
-                    </div>
-                  </div>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '10px', backgroundColor: '#f3e8ff', color: '#7c3aed', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.2rem' }}>
-                    <i className="fa-solid fa-microchip"></i>
-                  </div>
-                </div>
-
-                <div style={{ padding: '16px 18px', borderRadius: 'var(--radius-md)', backgroundColor: '#fffbeb', border: '1px solid #fde68a', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <div style={{ fontSize: '0.72rem', fontWeight: '800', color: '#b45309', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                      TIÊU CHUẨN ĐÁNH GIÁ
-                    </div>
-                    <div style={{ fontSize: '1.15rem', fontWeight: '800', color: '#92400e', marginTop: '4px' }}>
-                      Khung CEFR (A1 - C2)
-                    </div>
-                    <div style={{ fontSize: '0.74rem', color: '#d97706', marginTop: '2px' }}>
-                      Chuẩn khảo thí tiếng Anh quốc tế
-                    </div>
-                  </div>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '10px', backgroundColor: '#fef3c7', color: '#d97706', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.2rem' }}>
-                    <i className="fa-solid fa-award"></i>
-                  </div>
-                </div>
-              </div>
-
-              {/* Filters Bar */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', gap: '12px', flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', gap: '10px', flex: 1, maxWidth: '500px' }}>
-                  <div style={{ position: 'relative', width: '100%' }}>
-                    <i className="fa-solid fa-magnifying-glass" style={{ position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', fontSize: '0.85rem' }}></i>
-                    <input
-                      type="text"
-                      placeholder="Tìm theo nội dung câu hỏi, chủ điểm (Topic), kỹ năng..."
-                      value={analysisSearch}
-                      onChange={(e) => setAnalysisSearch(e.target.value)}
-                      style={{
-                        width: '100%',
-                        padding: '8px 12px 8px 34px',
-                        borderRadius: 'var(--radius-md)',
-                        border: '1px solid var(--border-color)',
-                        fontSize: '0.85rem',
-                        backgroundColor: 'var(--bg-surface)',
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                  <span style={{ fontSize: '0.8rem', fontWeight: '700', color: 'var(--text-secondary)' }}>Lọc cấp độ CEFR:</span>
-                  <select
-                    value={analysisLevelFilter}
-                    onChange={(e) => setAnalysisLevelFilter(e.target.value)}
-                    style={{
-                      padding: '6px 12px',
-                      borderRadius: '6px',
-                      border: '1px solid var(--border-color)',
-                      fontSize: '0.82rem',
-                      fontWeight: '700',
-                      backgroundColor: 'var(--bg-surface)',
-                    }}
-                  >
-                    <option value="ALL">Tất cả trình độ</option>
-                    <option value="A1">A1 - Beginner</option>
-                    <option value="A2">A2 - Elementary</option>
-                    <option value="B1">B1 - Intermediate</option>
-                    <option value="B2">B2 - Upper Intermediate</option>
-                    <option value="C1">C1 - Advanced</option>
-                    <option value="C2">C2 - Mastery</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Table of Analyses */}
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.88rem' }}>
-                  <thead>
-                    <tr style={{ borderBottom: '2px solid var(--border-color)', textAlign: 'left', color: 'var(--text-muted)' }}>
-                      <th style={{ padding: '10px 12px' }}>Nội Dung Câu Hỏi & Đề Thi</th>
-                      <th style={{ padding: '10px 12px' }}>Chủ Điểm Ngữ Pháp (Topic)</th>
-                      <th style={{ padding: '10px 12px' }}>Cấp Độ CEFR</th>
-                      <th style={{ padding: '10px 12px' }}>Độ Tin Cậy</th>
-                      <th style={{ padding: '10px 12px' }}>Thời Gian</th>
-                      <th style={{ padding: '10px 12px', textAlign: 'right' }}>Thao Tác</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(() => {
-                      const filtered = aiAnalyses.filter((a) => {
-                        const term = analysisSearch.toLowerCase();
-                        const matchSearch =
-                          !term ||
-                          (a.question_content || '').toLowerCase().includes(term) ||
-                          (a.topic || '').toLowerCase().includes(term) ||
-                          (a.sub_topic || '').toLowerCase().includes(term) ||
-                          (a.skill || '').toLowerCase().includes(term);
-                        const matchLevel =
-                          analysisLevelFilter === 'ALL' ||
-                          (a.difficulty || '').toUpperCase() === analysisLevelFilter.toUpperCase();
-                        return matchSearch && matchLevel;
-                      });
-
-                      if (filtered.length === 0) {
-                        return (
-                          <tr>
-                            <td colSpan="6" style={{ padding: '32px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                              Không tìm thấy câu hỏi phân tích AI nào phù hợp với điều kiện tìm kiếm.
-                            </td>
-                          </tr>
-                        );
-                      }
-
-                      return filtered
-                        .slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage)
-                        .map((item) => (
-                          <tr key={item.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
-                            <td style={{ padding: '12px 10px', maxWidth: '320px' }}>
-                              <div style={{ fontWeight: '700', color: 'var(--text-main)', marginBottom: '3px', lineClamp: 2, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                                {item.question_content}
-                              </div>
-                              <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', display: 'flex', gap: '6px', alignItems: 'center' }}>
-                                <i className="fa-solid fa-book-open" style={{ fontSize: '0.7rem' }}></i>
-                                <span>{item.quiz_title || 'Đề kiểm tra trắc nghiệm'}</span>
-                              </div>
-                            </td>
-
-                            <td style={{ padding: '12px 10px', maxWidth: '260px' }}>
-                              <div style={{ fontWeight: '800', color: '#4f46e5', fontSize: '0.84rem' }}>
-                                {item.topic}
-                              </div>
-                              {item.sub_topic && (
-                                <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '2px', lineClamp: 1, display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-                                  {item.sub_topic}
-                                </div>
-                              )}
-                            </td>
-
-                            <td style={{ padding: '12px 10px' }}>
-                              <span
-                                style={{
-                                  padding: '3px 8px',
-                                  borderRadius: '4px',
-                                  fontWeight: '800',
-                                  fontSize: '0.78rem',
-                                  backgroundColor:
-                                    item.difficulty === 'A1' || item.difficulty === 'A2' ? '#dcfce7' :
-                                      item.difficulty === 'B1' || item.difficulty === 'B2' ? '#e0f2fe' : '#fef3c7',
-                                  color:
-                                    item.difficulty === 'A1' || item.difficulty === 'A2' ? '#15803d' :
-                                      item.difficulty === 'B1' || item.difficulty === 'B2' ? '#0369a1' : '#b45309',
-                                }}
-                              >
-                                {item.difficulty || 'B1'}
-                              </span>
-                            </td>
-
-                            <td style={{ padding: '12px 10px' }}>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                                <div style={{ width: '50px', height: '6px', borderRadius: '3px', backgroundColor: '#e2e8f0', overflow: 'hidden' }}>
-                                  <div
-                                    style={{
-                                      height: '100%',
-                                      width: `${Math.round((parseFloat(item.confidence) || 0.95) * 100)}%`,
-                                      backgroundColor: (parseFloat(item.confidence) || 0) >= 0.85 ? '#10b981' : '#f59e0b',
-                                    }}
-                                  ></div>
-                                </div>
-                                <span style={{ fontSize: '0.78rem', fontWeight: '800', color: (parseFloat(item.confidence) || 0) >= 0.85 ? '#059669' : '#d97706' }}>
-                                  {Math.round((parseFloat(item.confidence) || 0.95) * 100)}%
-                                </span>
-                              </div>
-                            </td>
-
-                            <td style={{ padding: '12px 10px', fontSize: '0.76rem', color: 'var(--text-muted)' }}>
-                              {item.created_at ? new Date(item.created_at).toLocaleDateString('vi-VN') : 'Gần đây'}
-                            </td>
-
-                            <td style={{ padding: '12px 10px', textAlign: 'right' }}>
-                              <button
-                                className="btn-primary"
-                                style={{
-                                  padding: '5px 10px',
-                                  fontSize: '0.78rem',
-                                  backgroundColor: '#6366f1',
-                                  display: 'inline-flex',
-                                  alignItems: 'center',
-                                  gap: '4px',
-                                }}
-                                onClick={() => setSelectedAnalysis(item)}
-                              >
-                                <i className="fa-solid fa-eye"></i>
-                                <span>Chi tiết AI</span>
-                              </button>
-                            </td>
-                          </tr>
-                        ));
-                    })()}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Phân trang */}
-              <Pagination
-                currentPage={currentPage}
-                totalItems={
-                  aiAnalyses.filter((a) => {
-                    const term = analysisSearch.toLowerCase();
-                    const matchSearch =
-                      !term ||
-                      (a.question_content || '').toLowerCase().includes(term) ||
-                      (a.topic || '').toLowerCase().includes(term) ||
-                      (a.sub_topic || '').toLowerCase().includes(term) ||
-                      (a.skill || '').toLowerCase().includes(term);
-                    const matchLevel =
-                      analysisLevelFilter === 'ALL' ||
-                      (a.difficulty || '').toUpperCase() === analysisLevelFilter.toUpperCase();
-                    return matchSearch && matchLevel;
-                  }).length
-                }
-                itemsPerPage={itemsPerPage}
-                onPageChange={setCurrentPage}
-              />
-            </div>
-          )}
-
-
-
-          {/* ==================== TAB 9: HỆ THỐNG & AI ENGINE QUOTA ==================== */}
-          {activeAdminNav === 'system' && (
-            <div className="quiz-room-container">
-              <h3 style={{ fontSize: '1.15rem', fontWeight: '800', marginBottom: '18px' }}>
-                <i className="fa-solid fa-server" style={{ color: '#0284c7', marginRight: '8px' }}></i>
-                Giám Sát Hạ Tầng Backend & Tình Trạng API AI
-              </h3>
-
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '16px' }}>
-                <div style={{ padding: '18px', borderRadius: 'var(--radius-md)', backgroundColor: '#ecfdf5', border: '1px solid #a7f3d0' }}>
-                  <div style={{ fontSize: '0.78rem', fontWeight: '800', color: '#047857' }}>POSTGRESQL DATABASE</div>
-                  <div style={{ fontSize: '1.25rem', fontWeight: '800', color: '#065f46', marginTop: '4px' }}>KẾT NỐI ỔN ĐỊNH</div>
-                  <span style={{ fontSize: '0.78rem', color: '#047857' }}>Latency: 12ms · 7 Apps Migrated</span>
-                </div>
-
-                <div style={{ padding: '18px', borderRadius: 'var(--radius-md)', backgroundColor: '#eff6ff', border: '1px solid #bfdbfe' }}>
-                  <div style={{ fontSize: '0.78rem', fontWeight: '800', color: '#1d4ed8' }}>GOOGLE GEMINI 3.6 FLASH</div>
-                  <div style={{ fontSize: '1.25rem', fontWeight: '800', color: '#1e40af', marginTop: '4px' }}>PRIMARY PROVIDER</div>
-                  <span style={{ fontSize: '0.78rem', color: '#1d4ed8' }}>250K TPM Quota · Sửa lỗi ngữ pháp</span>
-                </div>
-
-                <div style={{ padding: '18px', borderRadius: 'var(--radius-md)', backgroundColor: '#fdf2f8', border: '1px solid #fbcfe8' }}>
-                  <div style={{ fontSize: '0.78rem', fontWeight: '800', color: '#be185d' }}>GROQ LLM (QWEN / LLAMA 3)</div>
-                  <div style={{ fontSize: '1.25rem', fontWeight: '800', color: '#9d174d', marginTop: '4px' }}>LIVE STREAMING AI COACH</div>
-                  <span style={{ fontSize: '0.78rem', color: '#be185d' }}>14,400 Req/Day · Phản xạ tức thì</span>
-                </div>
-              </div>
-            </div>
           )}
         </div>
       </div>
@@ -3355,39 +2732,22 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
                   type="text"
                   placeholder="Ví dụ: Tiếng Anh Giao Tiếp, Luyện Thi IELTS..."
                   value={catName}
-                  onChange={(e) => {
-                    setCatName(e.target.value);
-                    if (!editingCatId) {
-                      setCatSlug(e.target.value.toLowerCase().replace(/\s+/g, '-').replace(/[^\w-]/g, ''));
-                    }
-                  }}
+                  onChange={(e) => setCatName(e.target.value)}
                   style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid var(--border-color)', fontSize: '0.88rem' }}
                   required
                 />
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                <div>
-                  <label style={{ fontSize: '0.8rem', fontWeight: '700', display: 'block', marginBottom: '3px' }}>Slug định danh URL:</label>
-                  <input
-                    type="text"
-                    placeholder="tieng-anh-giao-tiep"
-                    value={catSlug}
-                    onChange={(e) => setCatSlug(e.target.value)}
-                    style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid var(--border-color)', fontSize: '0.85rem' }}
-                  />
-                </div>
-                <div>
-                  <label style={{ fontSize: '0.8rem', fontWeight: '700', display: 'block', marginBottom: '3px' }}>Trạng thái:</label>
-                  <select
-                    value={catIsActive ? 'active' : 'inactive'}
-                    onChange={(e) => setCatIsActive(e.target.value === 'active')}
-                    style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid var(--border-color)', fontSize: '0.88rem' }}
-                  >
-                    <option value="active">✓ Hiển thị trên Web</option>
-                    <option value="inactive">Ẩn danh mục</option>
-                  </select>
-                </div>
+              <div>
+                <label style={{ fontSize: '0.8rem', fontWeight: '700', display: 'block', marginBottom: '3px' }}>Trạng thái:</label>
+                <select
+                  value={catIsActive ? 'active' : 'inactive'}
+                  onChange={(e) => setCatIsActive(e.target.value === 'active')}
+                  style={{ width: '100%', padding: '8px 12px', borderRadius: '6px', border: '1px solid var(--border-color)', fontSize: '0.88rem' }}
+                >
+                  <option value="active">✓ Hiển thị trên Web</option>
+                  <option value="inactive">Ẩn danh mục</option>
+                </select>
               </div>
 
               <div>
@@ -3638,196 +2998,133 @@ export default function AdminDashboardView({ onBackToDashboard, onNavigateToFlas
         </div>
       )}
 
-      {/* MODAL 3: CHI TIẾT HỌC THUẬT & LÝ GIẢI AI CHO CÂU HỎI (QUESTION AI ANALYSIS MODAL) */}
-      {selectedAnalysis && (
-        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(15, 23, 42, 0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 120, padding: '20px' }}>
-          <div style={{ backgroundColor: 'var(--bg-surface)', borderRadius: 'var(--radius-lg)', maxWidth: '780px', width: '100%', maxHeight: '90vh', overflowY: 'auto', padding: '26px', boxShadow: 'var(--shadow-lg)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '18px', borderBottom: '1px solid var(--border-color)', paddingBottom: '14px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{ width: '38px', height: '38px', borderRadius: '8px', backgroundColor: '#eef2ff', color: '#6366f1', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '1.2rem' }}>
-                  <i className="fa-solid fa-brain"></i>
-                </div>
-                <div>
-                  <h3 style={{ fontSize: '1.15rem', fontWeight: '800', margin: 0, color: 'var(--text-main)' }}>
-                    Hồ Sơ Phân Tích Ngữ Pháp & Sư Phạm Của AI
-                  </h3>
-                  <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', marginTop: '2px' }}>
-                    Được tạo tự động bởi Groq LLM (Qwen-2.5-32B Instruct)
-                  </div>
-                </div>
+      {/* MODAL 3: ĐẶT LẠI MẬT KHẨU TÀI KHOẢN (HỖ TRỢ GIẢNG VIÊN / NGƯỜI DÙNG QUÊN MẬT KHẨU) */}
+      {resetPasswordModal.isOpen && resetPasswordModal.user && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.65)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 140,
+            padding: '20px',
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderRadius: 'var(--radius-lg)',
+              maxWidth: '460px',
+              width: '100%',
+              padding: '24px',
+              boxShadow: 'var(--shadow-xl)',
+              border: '1px solid var(--border-color)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
+              <div>
+                <h3 style={{ fontSize: '1.12rem', fontWeight: '800', margin: 0, color: 'var(--text-main)', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <i className="fa-solid fa-key" style={{ color: '#7c3aed' }}></i>
+                  <span>Đặt Lại Mật Khẩu Tài Khoản</span>
+                </h3>
+                <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', margin: '4px 0 0 0' }}>
+                  Tài khoản: <strong>{resetPasswordModal.user.full_name || resetPasswordModal.user.email}</strong> ({resetPasswordModal.user.email}) · <strong>{resetPasswordModal.user.role}</strong>
+                </p>
               </div>
               <button
-                onClick={() => { setSelectedAnalysis(null); setCopiedJson(false); }}
+                type="button"
+                onClick={() => setResetPasswordModal((prev) => ({ ...prev, isOpen: false }))}
                 style={{ border: 'none', background: 'none', fontSize: '1.2rem', color: 'var(--text-muted)', cursor: 'pointer' }}
               >
                 <i className="fa-solid fa-xmark"></i>
               </button>
             </div>
 
-            {/* Content Section 1: Question & Options */}
-            <div style={{ marginBottom: '18px', padding: '16px', borderRadius: 'var(--radius-md)', backgroundColor: 'var(--bg-subtle)', border: '1px solid var(--border-color)' }}>
-              <div style={{ fontSize: '0.75rem', fontWeight: '800', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
-                CÂU HỎI TRẮC NGHIỆM GỐC ({selectedAnalysis.quiz_title})
-              </div>
-              <div style={{ fontSize: '1.05rem', fontWeight: '800', color: 'var(--text-main)', marginBottom: '12px', lineHeight: 1.5 }}>
-                {selectedAnalysis.question_content}
-              </div>
-
-              {/* Options */}
-              {selectedAnalysis.options && selectedAnalysis.options.length > 0 && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '8px' }}>
-                  {selectedAnalysis.options.map((opt, oIdx) => (
-                    <div
-                      key={opt.id || oIdx}
-                      style={{
-                        padding: '10px 12px',
-                        borderRadius: '6px',
-                        border: opt.is_correct ? '1.5px solid #10b981' : '1px solid var(--border-color)',
-                        backgroundColor: opt.is_correct ? '#ecfdf5' : 'var(--bg-surface)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.88rem', fontWeight: opt.is_correct ? '700' : '500', color: opt.is_correct ? '#065f46' : 'var(--text-main)' }}>
-                        <span style={{ width: '22px', height: '22px', borderRadius: '50%', backgroundColor: opt.is_correct ? '#10b981' : 'var(--bg-subtle)', color: opt.is_correct ? '#fff' : 'var(--text-muted)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.75rem', fontWeight: '800' }}>
-                          {String.fromCharCode(65 + oIdx)}
-                        </span>
-                        <span>{opt.content}</span>
-                      </div>
-                      {opt.is_correct && (
-                        <span style={{ fontSize: '0.72rem', fontWeight: '800', color: '#15803d', backgroundColor: '#dcfce7', padding: '2px 6px', borderRadius: '4px' }}>
-                          Đáp án đúng
-                        </span>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Content Section 2: AI Linguistic Metrics Grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px', marginBottom: '18px' }}>
-              <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#eef2ff', border: '1px solid #c7d2fe' }}>
-                <div style={{ fontSize: '0.7rem', fontWeight: '800', color: '#4338ca' }}>CHỦ ĐIỂM (TOPIC)</div>
-                <div style={{ fontSize: '0.86rem', fontWeight: '800', color: '#312e81', marginTop: '3px' }}>{selectedAnalysis.topic}</div>
-              </div>
-
-              <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0' }}>
-                <div style={{ fontSize: '0.7rem', fontWeight: '800', color: '#15803d' }}>ĐỘ KHÓ CEFR</div>
-                <div style={{ fontSize: '0.86rem', fontWeight: '800', color: '#14532d', marginTop: '3px' }}>Cấp độ {selectedAnalysis.difficulty || 'B1'}</div>
-              </div>
-
-              <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#faf5ff', border: '1px solid #e9d5ff' }}>
-                <div style={{ fontSize: '0.7rem', fontWeight: '800', color: '#7e22ce' }}>KỸ NĂNG ĐÁNH GIÁ</div>
-                <div style={{ fontSize: '0.86rem', fontWeight: '800', color: '#581c87', marginTop: '3px' }}>{selectedAnalysis.skill || 'GRAMMAR'}</div>
-              </div>
-
-              <div style={{ padding: '12px', borderRadius: '8px', backgroundColor: '#fffbeb', border: '1px solid #fde68a' }}>
-                <div style={{ fontSize: '0.7rem', fontWeight: '800', color: '#b45309' }}>ĐỘ TIN CẬY AI</div>
-                <div style={{ fontSize: '0.86rem', fontWeight: '800', color: '#78350f', marginTop: '3px' }}>
-                  {Math.round((parseFloat(selectedAnalysis.confidence) || 0.95) * 100)}% (Cao)
-                </div>
-              </div>
-            </div>
-
-            {/* Sub-topic if present */}
-            {selectedAnalysis.sub_topic && (
-              <div style={{ marginBottom: '16px', padding: '10px 14px', borderRadius: '6px', backgroundColor: '#f8fafc', border: '1px solid var(--border-color)', fontSize: '0.82rem' }}>
-                <strong style={{ color: '#475569' }}>Chủ đề phụ cụ thể:</strong>{' '}
-                <span style={{ color: 'var(--text-main)' }}>{selectedAnalysis.sub_topic}</span>
+            {resetPasswordModal.error && (
+              <div
+                style={{
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  backgroundColor: '#fee2e2',
+                  border: '1px solid #fca5a5',
+                  color: '#b91c1c',
+                  fontSize: '0.82rem',
+                  fontWeight: '600',
+                  marginBottom: '12px',
+                }}
+              >
+                {resetPasswordModal.error}
               </div>
             )}
 
-            {/* Content Section 3: Deep Pedagogical & Linguistic Reasoning */}
-            <div style={{ marginBottom: '18px' }}>
-              <div style={{ fontSize: '0.8rem', fontWeight: '800', color: 'var(--text-main)', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <i className="fa-solid fa-graduation-cap" style={{ color: '#059669' }}></i>
-                <span>Lý Giải Học Thuật & Giải Thích Sư Phạm Của AI:</span>
-              </div>
-              <div style={{ padding: '14px 16px', borderRadius: '8px', backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', color: '#166534', fontSize: '0.88rem', lineHeight: 1.6, whiteSpace: 'pre-line' }}>
-                {selectedAnalysis.reason || 'AI đã phân tích dựa trên ngữ cảnh phát ngôn và cấu trúc ngữ pháp thời thì của câu.'}
-              </div>
-            </div>
-
-            {/* Content Section 4: Raw JSON Response for Thesis Evidence */}
-            <div style={{ marginBottom: '20px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <div style={{ fontSize: '0.78rem', fontWeight: '800', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <i className="fa-solid fa-code" style={{ color: '#6366f1' }}></i>
-                  <span>Dữ Liệu JSON Gốc Trả Về Từ LLM (Groq Payload)</span>
+            <form onSubmit={handleSubmitResetPassword} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div>
+                <label style={{ fontSize: '0.8rem', fontWeight: '700', display: 'block', marginBottom: '4px' }}>
+                  Mật khẩu mới (tối thiểu 8 ký tự): *
+                </label>
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type={resetPasswordModal.showPassword ? 'text' : 'password'}
+                    value={resetPasswordModal.newPassword}
+                    onChange={(e) => setResetPasswordModal((prev) => ({ ...prev, newPassword: e.target.value, error: '' }))}
+                    placeholder="VD: Teacher@2026"
+                    minLength={8}
+                    required
+                    style={{ width: '100%', padding: '9px 38px 9px 12px', borderRadius: '6px', border: '1px solid var(--border-color)', fontSize: '0.88rem', boxSizing: 'border-box' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setResetPasswordModal((prev) => ({ ...prev, showPassword: !prev.showPassword }))}
+                    style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', border: 'none', background: 'none', color: '#64748b', cursor: 'pointer' }}
+                    title={resetPasswordModal.showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                  >
+                    <i className={`fa-solid ${resetPasswordModal.showPassword ? 'fa-eye-slash' : 'fa-eye'}`}></i>
+                  </button>
                 </div>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '0.8rem', fontWeight: '700', display: 'block', marginBottom: '4px' }}>
+                  Xác nhận mật khẩu mới: *
+                </label>
+                <input
+                  type={resetPasswordModal.showPassword ? 'text' : 'password'}
+                  value={resetPasswordModal.confirmPassword}
+                  onChange={(e) => setResetPasswordModal((prev) => ({ ...prev, confirmPassword: e.target.value, error: '' }))}
+                  placeholder="Nhập lại mật khẩu mới..."
+                  minLength={8}
+                  required
+                  style={{ width: '100%', padding: '9px 12px', borderRadius: '6px', border: '1px solid var(--border-color)', fontSize: '0.88rem', boxSizing: 'border-box' }}
+                />
+              </div>
+
+              <div style={{ fontSize: '0.76rem', color: '#64748b', backgroundColor: '#f8fafc', padding: '8px 10px', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+                <i className="fa-solid fa-shield-halved" style={{ color: '#0284c7', marginRight: '5px' }}></i>
+                Mật khẩu mới sẽ được mã hóa bảo mật (PBKDF2) ngay lập tức và đồng thời mở khóa nếu tài khoản từng bị khóa tạm thời do nhập sai mật khẩu.
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '6px' }}>
                 <button
                   type="button"
-                  onClick={() => {
-                    const jsonStr = JSON.stringify(selectedAnalysis.raw_response || selectedAnalysis, null, 2);
-                    navigator.clipboard.writeText(jsonStr);
-                    setCopiedJson(true);
-                    setTimeout(() => setCopiedJson(false), 2000);
-                  }}
-                  style={{
-                    border: 'none',
-                    background: 'none',
-                    color: copiedJson ? '#10b981' : '#6366f1',
-                    fontSize: '0.78rem',
-                    fontWeight: '700',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                  }}
+                  className="btn-outline"
+                  onClick={() => setResetPasswordModal((prev) => ({ ...prev, isOpen: false }))}
+                  disabled={resetPasswordModal.isSubmitting}
                 >
-                  <i className={copiedJson ? "fa-solid fa-check" : "fa-solid fa-copy"}></i>
-                  <span>{copiedJson ? 'Đã sao chép!' : 'Sao chép JSON'}</span>
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  style={{ backgroundColor: '#7c3aed' }}
+                  disabled={resetPasswordModal.isSubmitting}
+                >
+                  {resetPasswordModal.isSubmitting ? 'Đang lưu...' : 'Lưu Mật Khẩu Mới'}
                 </button>
               </div>
-              <pre
-                style={{
-                  backgroundColor: '#0f172a',
-                  color: '#e2e8f0',
-                  padding: '14px',
-                  borderRadius: '8px',
-                  fontSize: '0.75rem',
-                  lineHeight: 1.4,
-                  maxHeight: '160px',
-                  overflowY: 'auto',
-                  fontFamily: 'Consolas, Monaco, monospace',
-                  margin: 0,
-                }}
-              >
-                {JSON.stringify(selectedAnalysis.raw_response && Object.keys(selectedAnalysis.raw_response).length > 0 ? selectedAnalysis.raw_response : {
-                  topic: selectedAnalysis.topic,
-                  sub_topic: selectedAnalysis.sub_topic,
-                  difficulty: selectedAnalysis.difficulty,
-                  skill: selectedAnalysis.skill,
-                  reason: selectedAnalysis.reason,
-                  confidence: selectedAnalysis.confidence
-                }, null, 2)}
-              </pre>
-            </div>
-
-            {/* Footer Buttons */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--border-color)', paddingTop: '16px' }}>
-              <button
-                type="button"
-                className="btn-outline"
-                disabled={isReanalyzing}
-                onClick={() => handleReanalyzeQuestion(selectedAnalysis)}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', color: '#6366f1', borderColor: '#c7d2fe' }}
-              >
-                <i className={isReanalyzing ? "fa-solid fa-spinner fa-spin" : "fa-solid fa-wand-magic-sparkles"}></i>
-                <span>{isReanalyzing ? 'Đang gọi LLM phân tích lại...' : 'Phân Tích Lại Bằng AI'}</span>
-              </button>
-
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => { setSelectedAnalysis(null); setCopiedJson(false); }}
-                style={{ padding: '8px 20px' }}
-              >
-                Đóng
-              </button>
-            </div>
+            </form>
           </div>
         </div>
       )}
