@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { assessmentAPI } from '../../services/api';
-import Pagination from '../common/Pagination';
-import { isCourseEnrolled, cleanCourseTitle } from '../../utils/media';
+import { assessmentAPI } from '../../../services/api';
+import Pagination from '../../common/Pagination';
+import { isCourseEnrolled, cleanCourseTitle } from '../../../utils/media';
 
 export default function QuizExamView({ onOpenAuthModal, isLoggedIn, user = null, myCourses = [] }) {
   const [quizzes, setQuizzes] = useState([]);

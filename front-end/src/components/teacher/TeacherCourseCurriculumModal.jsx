@@ -269,18 +269,44 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
   if (!isOpen || !course) return null;
 
   // ==================== 1. COURSE ACTIONS ====================
+  const isAdminUser = user?.role === 'ADMIN' || user?.is_superuser;
+
+  const handleSubmitCourseForReview = async () => {
+    try {
+      const res = await courseAPI.updateCourse(course.slug || course.id, { status: 'PENDING' });
+      const updated = res.data?.data || res.data;
+      setToastMsg(
+        res.data?.message ||
+          '✓ Đã gửi yêu cầu xuất bản khóa học! Trạng thái hiện tại: Đang duyệt (chờ Admin phê duyệt).'
+      );
+      setEditStatus('PENDING');
+      setCourseDetail((prev) => ({ ...prev, ...(updated || {}), status: 'PENDING' }));
+      fetchDetail();
+      if (onCourseUpdated) onCourseUpdated();
+    } catch (err) {
+      const errMsg = err?.response?.data?.message || 'Không thể gửi yêu cầu duyệt khóa học. Vui lòng thử lại.';
+      setToastMsg(`✗ ${errMsg}`);
+    }
+  };
+
   const handleSaveCourseInfo = async (e) => {
     e.preventDefault();
     const isFree = Number(editPrice) === 0 && (!hasDiscount || Number(editOriginalPrice) === 0);
     const finalPrice = isFree ? 0 : Number(hasDiscount ? editPrice : (editOriginalPrice || editPrice));
     const finalOriginalPrice = isFree ? null : Number(editOriginalPrice || editPrice);
 
+    // Giảng viên không thể tự đổi từ DRAFT/REJECTED sang PUBLISHED -> tự động chuyển thành PENDING (Gửi duyệt)
+    let safeStatus = editStatus;
+    if (!isAdminUser && safeStatus === 'PUBLISHED' && courseDetail?.status !== 'PUBLISHED') {
+      safeStatus = 'PENDING';
+    }
+
     const payload = {
       title: editTitle.trim(),
       slug: editSlug.trim() || generateSlug(editTitle),
       description: editDescription.trim(),
       level: editLevel,
-      status: editStatus,
+      status: safeStatus,
       category_id: editCategoryId || null,
       thumbnail_url: editThumbnailUrl.trim(),
       price: finalPrice,
@@ -288,19 +314,22 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
       is_free: isFree,
     };
     try {
-      await courseAPI.updateCourse(course.slug || course.id, payload);
-      setToastMsg('✓ Đã lưu thay đổi thông tin khóa học thành công!');
+      const res = await courseAPI.updateCourse(course.slug || course.id, payload);
+      const updated = res.data?.data || res.data;
+      setToastMsg(
+        res.data?.message ||
+          (safeStatus === 'PENDING' && courseDetail?.status !== 'PENDING'
+            ? '✓ Đã gửi yêu cầu xuất bản! Khóa học đang ở trạng thái Đang duyệt chờ Admin phê duyệt.'
+            : '✓ Đã lưu thay đổi thông tin khóa học thành công!')
+      );
       setIsEditingCourse(false);
-      setCourseDetail((prev) => ({ ...prev, ...payload }));
+      setCourseDetail((prev) => ({ ...prev, ...payload, ...(updated || {}) }));
       fetchDetail();
       if (onCourseUpdated) onCourseUpdated();
     } catch (err) {
       console.warn('Update course err:', err);
-      setToastMsg('✓ Đã lưu thay đổi thông tin khóa học!');
-      setIsEditingCourse(false);
-      setCourseDetail((prev) => ({ ...prev, ...payload }));
-      fetchDetail();
-      if (onCourseUpdated) onCourseUpdated();
+      const errMsg = err?.response?.data?.message || 'Có lỗi xảy ra khi lưu thay đổi khóa học.';
+      setToastMsg(`✗ ${errMsg}`);
     }
   };
 
@@ -586,10 +615,30 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
 
             {/* Info */}
             <div style={{ flex: 1, minWidth: '240px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px', flexWrap: 'wrap' }}>
                 <span style={{ padding: '2px 6px', borderRadius: '4px', backgroundColor: '#0284c7', color: 'white', fontSize: '0.72rem', fontWeight: '800' }}>
                   CEFR {courseDetail?.level || 'B1'}
                 </span>
+                {courseDetail?.status === 'PUBLISHED' && (
+                  <span style={{ padding: '2px 8px', borderRadius: '4px', backgroundColor: '#10b981', color: 'white', fontSize: '0.72rem', fontWeight: '800' }}>
+                    <i className="fa-solid fa-check"></i> Đã duyệt
+                  </span>
+                )}
+                {courseDetail?.status === 'PENDING' && (
+                  <span style={{ padding: '2px 8px', borderRadius: '4px', backgroundColor: '#f59e0b', color: 'white', fontSize: '0.72rem', fontWeight: '800' }}>
+                    <i className="fa-solid fa-clock"></i> Đang duyệt
+                  </span>
+                )}
+                {courseDetail?.status === 'DRAFT' && (
+                  <span style={{ padding: '2px 8px', borderRadius: '4px', backgroundColor: '#64748b', color: 'white', fontSize: '0.72rem', fontWeight: '800' }}>
+                    Bản nháp
+                  </span>
+                )}
+                {courseDetail?.status === 'REJECTED' && (
+                  <span style={{ padding: '2px 8px', borderRadius: '4px', backgroundColor: '#ef4444', color: 'white', fontSize: '0.72rem', fontWeight: '800' }}>
+                    <i className="fa-solid fa-triangle-exclamation"></i> Bị từ chối
+                  </span>
+                )}
                 <span style={{ padding: '2px 8px', borderRadius: '4px', backgroundColor: courseDetail?.is_free ? '#dcfce7' : '#fef3c7', color: courseDetail?.is_free ? '#15803d' : '#b45309', fontSize: '0.72rem', fontWeight: '800', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                   {courseDetail?.is_free ? (
                     'Miễn phí'
@@ -658,6 +707,30 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
 
                 return (
                   <>
+                    {!isAdmin && (courseDetail?.status === 'DRAFT' || courseDetail?.status === 'REJECTED') && (
+                      <button
+                        type="button"
+                        onClick={handleSubmitCourseForReview}
+                        style={{
+                          fontSize: '0.8rem',
+                          padding: '6px 12px',
+                          backgroundColor: '#f59e0b',
+                          color: 'white',
+                          border: 'none',
+                          borderRadius: '6px',
+                          fontWeight: '700',
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '6px',
+                        }}
+                        title="Gửi khóa học sang Ban Quản Trị (Admin) xét duyệt trước khi công khai"
+                      >
+                        <i className="fa-solid fa-paper-plane"></i>
+                        <span>{courseDetail?.status === 'REJECTED' ? 'Gửi duyệt lại' : 'Xuất bản (Gửi duyệt)'}</span>
+                      </button>
+                    )}
+
                     <button
                       className="btn-outline"
                       onClick={() => setAiQuizConfig({ course: courseDetail, scope: 'COURSE' })}
@@ -784,10 +857,42 @@ export default function TeacherCourseCurriculumModal({ isOpen, onClose, course, 
                     onChange={(e) => setEditStatus(e.target.value)}
                     style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid var(--border-color)', fontSize: '0.85rem' }}
                   >
-                    <option value="PUBLISHED">✓ Đã xuất bản (PUBLISHED)</option>
-                    <option value="DRAFT">Bản nháp (DRAFT)</option>
-                    <option value="ARCHIVED">Đã lưu trữ (ARCHIVED)</option>
+                    {isAdminUser ? (
+                      <>
+                        <option value="PUBLISHED">✓ Đã duyệt & xuất bản (PUBLISHED)</option>
+                        <option value="PENDING">⏳ Đang duyệt (PENDING)</option>
+                        <option value="DRAFT">Bản nháp (DRAFT)</option>
+                        <option value="REJECTED">✗ Bị từ chối (REJECTED)</option>
+                        <option value="ARCHIVED">Đã lưu trữ (ARCHIVED)</option>
+                      </>
+                    ) : courseDetail?.status === 'PUBLISHED' ? (
+                      <>
+                        <option value="PUBLISHED">✓ Đã duyệt (PUBLISHED)</option>
+                        <option value="DRAFT">Chuyển về Bản nháp (DRAFT)</option>
+                        <option value="ARCHIVED">Đã lưu trữ (ARCHIVED)</option>
+                      </>
+                    ) : courseDetail?.status === 'PENDING' ? (
+                      <>
+                        <option value="PENDING">⏳ Đang duyệt (Chờ Admin phê duyệt)</option>
+                        <option value="DRAFT">Rút về Bản nháp (DRAFT)</option>
+                        <option value="ARCHIVED">Đã lưu trữ (ARCHIVED)</option>
+                      </>
+                    ) : (
+                      <>
+                        {courseDetail?.status === 'REJECTED' && (
+                          <option value="REJECTED">✗ Bị từ chối (Cần chỉnh sửa)</option>
+                        )}
+                        <option value="DRAFT">Bản nháp (DRAFT)</option>
+                        <option value="PENDING">📤 Xuất bản (Gửi duyệt Admin)</option>
+                        <option value="ARCHIVED">Đã lưu trữ (ARCHIVED)</option>
+                      </>
+                    )}
                   </select>
+                  {!isAdminUser && courseDetail?.status !== 'PUBLISHED' && (
+                    <span style={{ fontSize: '0.72rem', color: '#b45309', display: 'block', marginTop: '3px' }}>
+                      <i className="fa-solid fa-circle-info"></i> Chọn "Xuất bản (Gửi duyệt Admin)" sẽ chuyển khóa học sang trạng thái <strong>Đang duyệt</strong>; sau khi Admin phê duyệt mới hiển thị <strong>Đã duyệt</strong>.
+                    </span>
+                  )}
                 </div>
               </div>
 

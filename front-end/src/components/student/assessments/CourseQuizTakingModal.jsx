@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { assessmentAPI } from '../../services/api';
+import { assessmentAPI } from '../../../services/api';
 
 export default function CourseQuizTakingModal({
   quiz,

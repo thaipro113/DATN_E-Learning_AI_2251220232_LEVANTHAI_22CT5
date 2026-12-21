@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import CertificateModal from './CertificateModal';
-import CourseQuizTakingModal from './CourseQuizTakingModal';
-import CourseQuizzesOverviewModal from './CourseQuizzesOverviewModal';
+import CertificateModal from '../certificates/CertificateModal';
+import CourseQuizTakingModal from '../assessments/CourseQuizTakingModal';
+import CourseQuizzesOverviewModal from '../assessments/CourseQuizzesOverviewModal';
 import WordScrambleGameModal from './WordScrambleGameModal';
-import LexicalNoteEditor from '../common/LexicalNoteEditor';
-import { learningAPI, courseAPI, assessmentAPI } from '../../services/api';
-import { isYouTubeUrl, getYouTubeEmbedUrl, cleanCourseTitle } from '../../utils/media';
+import LexicalNoteEditor from '../../common/LexicalNoteEditor';
+import { learningAPI, courseAPI, assessmentAPI } from '../../../services/api';
+import { isYouTubeUrl, getYouTubeEmbedUrl, cleanCourseTitle } from '../../../utils/media';
 
 export default function MyLearningView({ user, currentCourse, onSelectCourseToLearn }) {
   const [enrolledCourses, setEnrolledCourses] = useState([]);

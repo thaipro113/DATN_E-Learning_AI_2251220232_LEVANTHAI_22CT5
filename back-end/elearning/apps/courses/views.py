@@ -314,11 +314,16 @@ class CourseDetailAPIView(APIView):
                 status_code=status.HTTP_400_BAD_REQUEST
             )
 
+        prev_status = course.status
         updated_course = CourseService.update_course(course, serializer.validated_data, user=request.user)
+
+        msg = "Cập nhật khóa học thành công!"
+        if prev_status != CourseStatus.PENDING and updated_course.status == CourseStatus.PENDING:
+            msg = "Đã gửi yêu cầu xuất bản khóa học! Khóa học đang ở trạng thái Đang duyệt chờ Admin phê duyệt."
 
         return success_response(
             data=CourseDetailSerializer(updated_course).data,
-            message="Cập nhật khóa học thành công!",
+            message=msg,
             status_code=status.HTTP_200_OK
         )
 
@@ -358,7 +363,7 @@ class CoursePublishAPIView(APIView):
 
         self.check_object_permissions(request, course)
 
-        success, message, published_course = CourseService.publish_course(course)
+        success, message, published_course = CourseService.publish_course(course, user=request.user)
         if not success:
             return error_response(
                 message=message,

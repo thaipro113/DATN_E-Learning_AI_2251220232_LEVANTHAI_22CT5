@@ -1,6 +1,6 @@
 import React from 'react';
-import { calculateRealStreak } from '../../utils/streakCalculator';
-import { learningAPI } from '../../services/api';
+import { calculateRealStreak } from '../../../utils/streakCalculator';
+import { learningAPI } from '../../../services/api';
 
 const levelDescriptions = {
   A1: 'Căn bản (Beginner)',

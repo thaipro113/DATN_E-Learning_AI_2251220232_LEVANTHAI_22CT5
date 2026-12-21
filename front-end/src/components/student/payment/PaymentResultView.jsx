@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { learningAPI } from '../../services/api';
+import { learningAPI } from '../../../services/api';
 
 /**
  * PaymentResultView - Trang tiếp nhận Return URL từ VNPay Sandbox (#/payment-result?vnp_...)

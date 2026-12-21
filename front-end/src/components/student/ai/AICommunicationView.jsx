@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { aiAPI } from '../../services/api';
-import ConfirmModal from '../common/ConfirmModal';
+import { aiAPI } from '../../../services/api';
+import ConfirmModal from '../../common/ConfirmModal';
 
 const SCENARIOS = [
   {

@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { cleanCourseTitle, isCourseEnrolled } from '../../utils/media';
-import Pagination from '../common/Pagination';
+import { cleanCourseTitle, isCourseEnrolled } from '../../../utils/media';
+import Pagination from '../../common/Pagination';
 
 /**
  * Chuẩn hóa chuỗi tiếng Việt không dấu để tìm kiếm mượt mà

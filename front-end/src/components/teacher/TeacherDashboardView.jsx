@@ -433,7 +433,7 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
             {[
               { key: 'ALL', label: `Tất cả (${courses.length})` },
               { key: 'PUBLISHED', label: `✓ Đã duyệt (${courses.filter((c) => c.status === 'PUBLISHED').length})`, color: '#059669' },
-              { key: 'PENDING', label: `⏳ Chờ duyệt (${courses.filter((c) => c.status === 'PENDING').length})`, color: '#d97706' },
+              { key: 'PENDING', label: `⏳ Đang duyệt (${courses.filter((c) => c.status === 'PENDING').length})`, color: '#d97706' },
               { key: 'REJECTED', label: `✗ Bị từ chối (${courses.filter((c) => c.status === 'REJECTED').length})`, color: '#dc2626' },
               { key: 'DRAFT', label: `Bản nháp (${courses.filter((c) => c.status === 'DRAFT').length})`, color: '#64748b' },
             ].map((pill) => {
@@ -544,7 +544,7 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
                             </span>
                             {course.status === 'PENDING' && (
                               <span style={{ padding: '3px 8px', borderRadius: '4px', backgroundColor: '#f59e0b', color: 'white', fontSize: '0.72rem', fontWeight: '800', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-                                <i className="fa-solid fa-clock"></i> Chờ duyệt
+                                <i className="fa-solid fa-clock"></i> Đang duyệt
                               </span>
                             )}
                             {course.status === 'PUBLISHED' && (
@@ -703,6 +703,59 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
                                   <span>Gửi duyệt lại</span>
                                 </button>
                               </div>
+                            </div>
+                          )}
+
+                          {/* Draft Notice & Quick Submit-for-Review Banner */}
+                          {course.status === 'DRAFT' && (
+                            <div
+                              style={{
+                                backgroundColor: '#f8fafc',
+                                border: '1px dashed #cbd5e1',
+                                borderRadius: '8px',
+                                padding: '8px 10px',
+                                marginBottom: '12px',
+                                fontSize: '0.76rem',
+                                color: '#475569',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '8px',
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <span>
+                                <i className="fa-solid fa-file-pen" style={{ color: '#64748b', marginRight: '5px' }}></i>
+                                Bản nháp nội bộ (học viên chưa thấy).
+                              </span>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await courseAPI.updateCourse(course.id, { status: 'PENDING' });
+                                    setToastMsg(`✓ Đã gửi khóa "${course.title}" sang Admin duyệt! Trạng thái: Đang duyệt.`);
+                                    fetchTeacherCourses();
+                                  } catch (err) {
+                                    setToastMsg(err?.response?.data?.message || 'Lỗi khi gửi yêu cầu phê duyệt khóa học.');
+                                  }
+                                }}
+                                style={{
+                                  padding: '4px 10px',
+                                  backgroundColor: '#f59e0b',
+                                  color: 'white',
+                                  border: 'none',
+                                  borderRadius: '5px',
+                                  fontSize: '0.73rem',
+                                  fontWeight: '700',
+                                  cursor: 'pointer',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '5px',
+                                }}
+                              >
+                                <i className="fa-solid fa-paper-plane"></i>
+                                <span>Xuất bản (Gửi duyệt)</span>
+                              </button>
                             </div>
                           )}
 
@@ -1142,8 +1195,8 @@ export default function TeacherDashboardView({ onOpenQuizImport, user, onBackToD
                       fontWeight: '600',
                     }}
                   >
-                    <option value="PENDING">Gửi phê duyệt</option>
-                    <option value="DRAFT">Lưu bản nháp</option>
+                    <option value="PENDING">Xuất bản (Gửi duyệt Admin)</option>
+                    <option value="DRAFT">Lưu bản nháp (DRAFT)</option>
                   </select>
                 </div>
               </div>

@@ -1,5 +1,5 @@
 import React from 'react';
-import { cleanCourseTitle } from '../../utils/media';
+import { cleanCourseTitle } from '../../../utils/media';
 
 export default function ContinueLearningSection({ myCourses = [], onNavigateToLearning, onViewAll }) {
   if (!myCourses || myCourses.length === 0) return null;

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { aiAPI } from '../../services/api';
-import { cleanCourseTitle, isCourseEnrolled } from '../../utils/media';
+import { aiAPI } from '../../../services/api';
+import { cleanCourseTitle, isCourseEnrolled } from '../../../utils/media';
 
 // Các tùy chọn có sẵn phong phú cho 4 bước khảo sát định hướng lộ trình
 export const STAGE_OPTIONS = {

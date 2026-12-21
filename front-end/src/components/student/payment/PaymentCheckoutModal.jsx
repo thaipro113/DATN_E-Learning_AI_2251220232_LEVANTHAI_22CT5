@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { learningAPI } from '../../services/api';
+import { learningAPI } from '../../../services/api';
 
 /**
  * PaymentCheckoutModal - Cổng Thanh Toán Tự Động 100% (SePay/PayOS VietQR Webhook & VNPay Sandbox HMAC-SHA512)

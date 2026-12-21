@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { assessmentAPI } from '../../services/api';
-import logoImg from '../../assets/Logo_TL_English.png';
+import { assessmentAPI } from '../../../services/api';
+import logoImg from '../../../assets/Logo_TL_English.png';
 
 // Web Audio API Sound Generator (Không phụ thuộc file ngoài, không lo lỗi 404)
 const playChime = (type = 'correct') => {

@@ -302,3 +302,37 @@ class CoursesAPITest(APITestCase):
         ids_a = [item['id'] for item in res_a.data['results']]
         self.assertIn(str(self.course.id), ids_a)
         self.assertNotIn(str(course_b.id), ids_a)
+
+    def test_teacher_cannot_self_publish_draft_course_must_go_pending_until_admin_approves(self):
+        """Giáo viên chuyển khóa học DRAFT sang PUBLISHED hoặc gọi publish -> bắt buộc vào PENDING (Đang duyệt), chỉ Admin duyệt mới sang PUBLISHED."""
+        draft_course = CourseService.create_course(self.teacher_a, {
+            'title': 'VSTEP Draft Course',
+            'description': 'Draft course awaiting approval',
+            'category': self.category,
+            'level': EnglishLevel.B1,
+            'status': CourseStatus.DRAFT,
+        })
+        chapter = CurriculumService.create_chapter(draft_course, {'title': 'Chapter 1'})
+        CurriculumService.create_lesson(chapter, {'title': 'Lesson 1'})
+
+        detail_url = reverse('courses:course_detail', kwargs={'identifier': str(draft_course.id)})
+        publish_url = reverse('courses:course_publish', kwargs={'identifier': str(draft_course.id)})
+        approve_url = reverse('courses:course_approve', kwargs={'identifier': str(draft_course.id)})
+
+        # 1. Giáo viên cố gửi PATCH status=PUBLISHED từ DRAFT -> Backend ép về PENDING (Đang duyệt)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {self.teacher_a_tokens['access']}")
+        patch_res = self.client.patch(detail_url, {'status': CourseStatus.PUBLISHED})
+        self.assertEqual(patch_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_res.data['data']['status'], CourseStatus.PENDING)
+
+        # 2. Đưa lại về DRAFT rồi gọi endpoint POST /publish/ bằng quyền Teacher -> cũng phải vào PENDING
+        self.client.patch(detail_url, {'status': CourseStatus.DRAFT})
+        pub_res = self.client.post(publish_url)
+        self.assertEqual(pub_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(pub_res.data['data']['status'], CourseStatus.PENDING)
+
+        # 3. Chỉ khi Admin gọi approve -> mới chuyển sang PUBLISHED (Đã duyệt)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {self.admin_tokens['access']}")
+        app_res = self.client.post(approve_url)
+        self.assertEqual(app_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(app_res.data['data']['status'], CourseStatus.PUBLISHED)

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import Pagination from './Pagination';
-import LearningRoadmapTimeline from '../student/LearningRoadmapTimeline';
+import LearningRoadmapTimeline from '../student/ai/LearningRoadmapTimeline';
 import { cleanCourseTitle } from '../../utils/media';
 
 export default function GuestUdemyHomeView({

@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import CourseDetailModal from './CourseDetailModal';
-import Pagination from '../common/Pagination';
-import AIRoadmapView from './AIRoadmapView';
-import { cleanCourseTitle, isCourseEnrolled } from '../../utils/media';
+import Pagination from '../../common/Pagination';
+import AIRoadmapView from '../ai/AIRoadmapView';
+import { cleanCourseTitle, isCourseEnrolled } from '../../../utils/media';
 
 export default function CourseCatalogView({
   courses = [],

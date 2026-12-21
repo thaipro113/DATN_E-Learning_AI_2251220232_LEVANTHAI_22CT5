@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { courseAPI } from '../../services/api';
-import { getYouTubeEmbedUrl, isYouTubeUrl, isCourseEnrolled } from '../../utils/media';
+import { courseAPI } from '../../../services/api';
+import { getYouTubeEmbedUrl, isYouTubeUrl, isCourseEnrolled } from '../../../utils/media';
 
 export default function CourseDetailFullView({
   slug,

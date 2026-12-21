@@ -8,7 +8,7 @@ import {
   saveStoredCustomWords,
   VOCABULARY_DECKS,
   speakWord,
-} from '../../utils/flashcardStorage';
+} from '../../../utils/flashcardStorage';
 
 export default function FlashcardStudyView({
   user,

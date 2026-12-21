@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { assessmentAPI, aiAPI } from '../../services/api';
-import { getSpeakingSentences, getSpeakingTopics } from '../../utils/speakingStorage';
-import { getWordIPA } from '../../utils/ipaHelper';
+import { assessmentAPI, aiAPI } from '../../../services/api';
+import { getSpeakingSentences, getSpeakingTopics } from '../../../utils/speakingStorage';
+import { getWordIPA } from '../../../utils/ipaHelper';
 
 // Danh mục các chủ đề luyện nói chuẩn theo CEFR
 const SPEAKING_TOPICS = [

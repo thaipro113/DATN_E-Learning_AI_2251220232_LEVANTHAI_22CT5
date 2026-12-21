@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { aiAPI } from '../../services/api';
+import { aiAPI } from '../../../services/api';
 
 const QUICK_TOPICS = [
   { id: 'daily', title: 'Giao tiếp đời sống', prompt: 'Hi! Let\'s practice a casual daily conversation. How was your day today?' },

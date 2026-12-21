@@ -249,13 +249,21 @@ class CourseService:
     def update_course(course: Course, validated_data: dict, user: CustomUser = None) -> Course:
         from django.utils import timezone
         target_status = validated_data.get('status')
+        is_admin = bool(user and (getattr(user, 'role', None) == 'ADMIN' or user.is_staff or user.is_superuser))
+
+        # Bảo vệ quy trình kiểm duyệt 2 cấp (BR05): Giảng viên KHÔNG được tự chuyển khóa học
+        # từ DRAFT/PENDING/REJECTED sang PUBLISHED; nếu gửi PUBLISHED sẽ tự động chuyển về PENDING (Đang duyệt)
+        if user and not is_admin and target_status == CourseStatus.PUBLISHED and course.status != CourseStatus.PUBLISHED:
+            target_status = CourseStatus.PENDING
+            validated_data['status'] = CourseStatus.PENDING
+
         # Kiểm tra nếu khóa học được gửi duyệt lại (status = PENDING) hoặc đang REJECTED mà được cập nhật/gửi lại
         if target_status == CourseStatus.PENDING or (course.status == CourseStatus.REJECTED and target_status in [None, CourseStatus.PENDING]):
             # Nếu khóa học trước đó từng bị từ chối hoặc có ý kiến phản biện
             if course.status == CourseStatus.REJECTED or course.rejection_reason:
                 course.is_resubmitted = True
                 course.resubmitted_at = timezone.now()
-                # Lưu lại vết ý kiến phản biện lần trước để Thẩm định viên đối chiếu khi cần
+                # Lưu lại vết ý kiến phản biện lần trước để Ban Quản Trị đối chiếu khi cần
                 if course.rejection_reason:
                     course.previous_rejection_reason = course.rejection_reason
                 # XÓA SẠCH ý kiến phản biện hiện tại để không bị chồng chéo
@@ -323,12 +331,20 @@ class CourseService:
         return True, f"Khóa học '{course.title}' đã bị từ chối phê duyệt.", course
 
     @staticmethod
-    def publish_course(course: Course) -> tuple[bool, str, Course]:
+    def publish_course(course: Course, user: CustomUser = None) -> tuple[bool, str, Course]:
         chapters_count = course.chapters.count()
         lessons_count = Lesson.objects.filter(chapter__course=course).count()
 
         if chapters_count == 0 or lessons_count == 0:
-            return False, "Khóa học phải có ít nhất 1 chương học và 1 bài học mới có thể xuất bản.", course
+            return False, "Khóa học phải có ít nhất 1 chương học và 1 bài học mới có thể gửi duyệt xuất bản.", course
+
+        is_admin = (user is None) or bool(getattr(user, 'role', None) == 'ADMIN' or user.is_staff or user.is_superuser)
+        if not is_admin:
+            # Giảng viên bấm xuất bản -> chuyển sang PENDING chờ Admin phê duyệt
+            course.status = CourseStatus.PENDING
+            course.rejection_reason = None
+            course.save()
+            return True, "Đã gửi yêu cầu xuất bản khóa học! Trạng thái hiện tại: Đang duyệt (chờ Admin phê duyệt).", course
 
         course.status = CourseStatus.PUBLISHED
         course.rejection_reason = None

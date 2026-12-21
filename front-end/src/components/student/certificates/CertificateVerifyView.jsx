@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { learningAPI } from '../../services/api';
+import { learningAPI } from '../../../services/api';
 
 export default function CertificateVerifyView({ onBackToDashboard }) {
   const [certCode, setCertCode] = useState('');
