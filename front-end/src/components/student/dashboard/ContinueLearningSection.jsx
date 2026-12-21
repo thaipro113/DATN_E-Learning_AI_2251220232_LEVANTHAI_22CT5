@@ -105,15 +105,31 @@ export default function ContinueLearningSection({ myCourses = [], onNavigateToLe
               }}
             >
               {/* Thumbnail */}
-              <div style={{ position: 'relative', width: '100%', height: '140px', backgroundColor: '#0f172a' }}>
-                <img
-                  src={course.thumbnail || 'https://images.unsplash.com/photo-1546410531-bb4caa6b424d?w=500&q=80'}
-                  alt={course.title}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  onError={(e) => {
-                    e.target.src = 'https://images.unsplash.com/photo-1546410531-bb4caa6b424d?w=500&q=80';
-                  }}
-                />
+              <div style={{ position: 'relative', width: '100%', height: '140px', backgroundColor: '#0284c7', overflow: 'hidden' }}>
+                {(course.thumbnail_url || course.thumbnail || enrollment.course_thumbnail) ? (
+                  <img
+                    src={course.thumbnail_url || course.thumbnail || enrollment.course_thumbnail}
+                    alt={course.title}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      color: '#ffffff',
+                      fontSize: '2.4rem',
+                    }}
+                  >
+                    <i className="fa-solid fa-graduation-cap"></i>
+                  </div>
+                )}
                 <span
                   style={{
                     position: 'absolute',
