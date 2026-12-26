@@ -4,8 +4,10 @@ Modular Monolith Architecture for Graduation Project.
 """
 
 from pathlib import Path
+import importlib.util
 import os
 from datetime import timedelta
+from urllib.parse import urlparse, parse_qs
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -16,8 +18,11 @@ load_dotenv(BASE_DIR / '.env')
 
 # Quick-start development settings - unsuitable for production
 SECRET_KEY = os.environ.get('SECRET_KEY', 'django-insecure-dev-key-change-in-prod')
-DEBUG = os.environ.get('DEBUG', 'True') == 'True'
+DEBUG = os.environ.get('DEBUG', 'True').lower() == 'true'
 ALLOWED_HOSTS = [host.strip() for host in os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',') if host.strip()]
+RENDER_EXTERNAL_HOSTNAME = os.environ.get('RENDER_EXTERNAL_HOSTNAME', '').strip()
+if RENDER_EXTERNAL_HOSTNAME and RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
 
 
 # Application definition
@@ -49,8 +54,11 @@ LOCAL_APPS = [
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
 
+HAS_WHITENOISE = importlib.util.find_spec('whitenoise') is not None
+
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    *(['whitenoise.middleware.WhiteNoiseMiddleware'] if HAS_WHITENOISE else []),
     'django.contrib.sessions.middleware.SessionMiddleware',
     'corsheaders.middleware.CorsMiddleware',  # CORS Middleware (Must be before CommonMiddleware)
     'django.middleware.common.CommonMiddleware',
@@ -80,11 +88,40 @@ TEMPLATES = [
 WSGI_APPLICATION = 'elearning.wsgi.application'
 
 
-# Database Configuration (PostgreSQL, MSSQL SQL Server, or SQLite fallback)
+# Database Configuration (DATABASE_URL for Neon/Render, PostgreSQL local, MSSQL, or SQLite fallback)
+DATABASE_URL = os.environ.get('DATABASE_URL', '').strip()
 DB_ENGINE = os.environ.get('DB_ENGINE', 'postgresql').lower()
 DB_NAME = os.environ.get('DB_NAME')
 
-if DB_ENGINE in ('mssql', 'sqlserver'):
+if DATABASE_URL:
+    if importlib.util.find_spec('dj_database_url') is not None:
+        import dj_database_url
+        DATABASES = {
+            'default': dj_database_url.parse(
+                DATABASE_URL,
+                conn_max_age=60,
+                conn_health_checks=True,
+                ssl_require=True,
+            )
+        }
+    else:
+        parsed_db = urlparse(DATABASE_URL)
+        query_params = parse_qs(parsed_db.query)
+        sslmode = query_params.get('sslmode', ['require'])[0]
+        DATABASES = {
+            'default': {
+                'ENGINE': 'django.db.backends.postgresql',
+                'NAME': parsed_db.path.lstrip('/'),
+                'USER': parsed_db.username or '',
+                'PASSWORD': parsed_db.password or '',
+                'HOST': parsed_db.hostname or '',
+                'PORT': str(parsed_db.port or 5432),
+                'CONN_MAX_AGE': 60,
+                'CONN_HEALTH_CHECKS': True,
+                'OPTIONS': {'sslmode': sslmode},
+            }
+        }
+elif DB_ENGINE in ('mssql', 'sqlserver'):
     DATABASES = {
         'default': {
             'ENGINE': 'mssql',
@@ -158,6 +195,15 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+if HAS_WHITENOISE:
+    STORAGES = {
+        'default': {
+            'BACKEND': 'django.core.files.storage.FileSystemStorage',
+        },
+        'staticfiles': {
+            'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage',
+        },
+    }
 
 # Media files (User avatars, course thumbnails, materials)
 MEDIA_URL = '/media/'
@@ -203,14 +249,30 @@ SIMPLE_JWT = {
 }
 
 
-# CORS Configuration
+# CORS & CSRF Configuration
 CORS_ALLOW_ALL_ORIGINS = DEBUG
 CORS_ALLOWED_ORIGINS = [
-    origin.strip() 
+    origin.strip().rstrip('/')
     for origin in os.environ.get('CORS_ALLOWED_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173').split(',')
     if origin.strip()
 ]
 CORS_ALLOW_CREDENTIALS = True
+
+CSRF_TRUSTED_ORIGINS = [
+    origin.strip().rstrip('/')
+    for origin in os.environ.get('CSRF_TRUSTED_ORIGINS', '').split(',')
+    if origin.strip()
+]
+for _origin in CORS_ALLOWED_ORIGINS:
+    if _origin.startswith(('http://', 'https://')) and _origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(_origin)
+if RENDER_EXTERNAL_HOSTNAME:
+    _render_origin = f"https://{RENDER_EXTERNAL_HOSTNAME}"
+    if _render_origin not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(_render_origin)
+
+if not DEBUG:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
 
 # Swagger / OpenAPI 3 Configuration via drf-spectacular
@@ -225,6 +287,7 @@ SPECTACULAR_SETTINGS = {
 
 
 # External AI Services Configuration
+GROQ_API_KEY = os.environ.get('GROQ_API_KEY', '')
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '')
 OPENAI_API_KEY = os.environ.get('OPENAI_API_KEY', '')
 DEFAULT_AI_MODEL = os.environ.get('DEFAULT_AI_MODEL', 'gemini-1.5-flash')
