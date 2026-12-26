@@ -128,7 +128,7 @@ export default function CourseCatalogView({
     return courses.filter((c) => !isCourseEnrolled(c, myCourses));
   }, [courses, myCourses]);
 
-  // Tổng hợp tất cả khóa học duy nhất để tạo danh sách bộ lọc Giảng viên & Danh mục
+  // Tổng hợp tất cả khóa học duy nhất để tạo phạm vi lọc theo Tab hiện tại
   const allUniqueCourses = useMemo(() => {
     const map = new Map();
     [...registeredCourses, ...unregisteredCourses].forEach((c) => {
@@ -137,9 +137,24 @@ export default function CourseCatalogView({
     return Array.from(map.values());
   }, [registeredCourses, unregisteredCourses]);
 
+  // Helper kiểm tra khóa học miễn phí & chuẩn hóa tên danh mục
+  const isCourseFree = (c) => Boolean(c?.is_free) || Number(c?.price || 0) === 0;
+  const getCourseCategoryName = (c) => (c?.category?.name || '').trim();
+  const getEffectivePrice = (c) => (isCourseFree(c) ? 0 : Number(c?.price || 0));
+  const getEffectiveRating = (c) => (c?.average_rating != null ? Number(c.average_rating) : 0);
+  const getStudentCount = (c) => Number(c?.total_students || 0);
+
+  // Phạm vi gốc theo Tab đang chọn (Tất cả / Đã đăng ký / Chưa đăng ký)
+  const scopeCourses = useMemo(() => {
+    if (activeCatalogTab === 'REGISTERED') return registeredCourses;
+    if (activeCatalogTab === 'UNREGISTERED') return unregisteredCourses;
+    return allUniqueCourses;
+  }, [activeCatalogTab, registeredCourses, unregisteredCourses, allUniqueCourses]);
+
+  // Bước 1: Danh sách Giảng viên theo Tab hiện tại
   const teacherOptions = useMemo(() => {
     const map = new Map();
-    allUniqueCourses.forEach((c) => {
+    scopeCourses.forEach((c) => {
       const teachers = getCourseTeachers(c);
       teachers.forEach((t) => {
         if (!map.has(t.key)) {
@@ -158,19 +173,53 @@ export default function CourseCatalogView({
       });
     });
     return Array.from(map.values()).sort((a, b) => b.courseCount - a.courseCount || a.name.localeCompare(b.name, 'vi'));
-  }, [allUniqueCourses]);
+  }, [scopeCourses]);
 
+  // Các khóa học sau khi lọc theo Tab -> Giảng viên
+  const coursesAfterTeacher = useMemo(() => {
+    if (selectedTeacher === 'ALL') return scopeCourses;
+    return scopeCourses.filter((c) =>
+      getCourseTeachers(c).some((t) => t.key === selectedTeacher)
+    );
+  }, [scopeCourses, selectedTeacher]);
+
+  // Bước 2: Danh sách Danh mục tính ĐÚNG theo Tab -> Giảng viên đang chọn
   const categoryOptions = useMemo(() => {
     const map = new Map();
-    allUniqueCourses.forEach((c) => {
-      const catName = (c.category?.name || '').trim();
+    coursesAfterTeacher.forEach((c) => {
+      const catName = getCourseCategoryName(c);
       if (!catName) return;
       map.set(catName, (map.get(catName) || 0) + 1);
     });
     return Array.from(map.entries())
       .map(([name, count]) => ({ name, count }))
       .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'vi'));
-  }, [allUniqueCourses]);
+  }, [coursesAfterTeacher]);
+
+  // Các khóa học sau khi lọc theo Tab -> Giảng viên -> Danh mục
+  const coursesAfterCategory = useMemo(() => {
+    if (selectedCategory === 'ALL') return coursesAfterTeacher;
+    return coursesAfterTeacher.filter((c) => getCourseCategoryName(c) === selectedCategory);
+  }, [coursesAfterTeacher, selectedCategory]);
+
+  // Bước 3: Số lượng khóa học theo Hình thức học phí (tính theo Tab -> Giảng viên -> Danh mục)
+  const priceCounts = useMemo(() => {
+    let free = 0;
+    let paid = 0;
+    coursesAfterCategory.forEach((c) => {
+      if (isCourseFree(c)) free += 1;
+      else paid += 1;
+    });
+    return { all: coursesAfterCategory.length, free, paid };
+  }, [coursesAfterCategory]);
+
+  // Các khóa học sau khi lọc theo Tab -> Giảng viên -> Danh mục -> Hình thức học phí
+  const coursesAfterPrice = useMemo(() => {
+    if (selectedPriceFilter === 'ALL') return coursesAfterCategory;
+    return coursesAfterCategory.filter((c) =>
+      selectedPriceFilter === 'FREE' ? isCourseFree(c) : !isCourseFree(c)
+    );
+  }, [coursesAfterCategory, selectedPriceFilter]);
 
   const activeTeacherInfo = useMemo(() => {
     if (selectedTeacher === 'ALL') return null;
@@ -205,9 +254,9 @@ export default function CourseCatalogView({
 
     const matchCategory =
       selectedCategory === 'ALL' ||
-      (c.category?.name || '').trim() === selectedCategory;
+      getCourseCategoryName(c) === selectedCategory;
 
-    const isFree = Boolean(c.is_free) || Number(c.price || 0) === 0;
+    const isFree = isCourseFree(c);
     const matchPrice =
       selectedPriceFilter === 'ALL' ||
       (selectedPriceFilter === 'FREE' && isFree) ||
@@ -219,7 +268,7 @@ export default function CourseCatalogView({
       (c.title || '').toLowerCase().includes(q) ||
       (c.description || '').toLowerCase().includes(q) ||
       (c.level || '').toLowerCase().includes(q) ||
-      (c.category?.name || '').toLowerCase().includes(q) ||
+      getCourseCategoryName(c).toLowerCase().includes(q) ||
       courseTeachers.some((t) => t.name.toLowerCase().includes(q));
 
     return matchLevel && matchTeacher && matchCategory && matchPrice && matchSearch;
@@ -228,14 +277,61 @@ export default function CourseCatalogView({
   const sortCourses = (list) => {
     if (sortBy === 'DEFAULT') return list;
     const copy = [...list];
+    const byTitle = (a, b) => cleanCourseTitle(a.title || '').localeCompare(cleanCourseTitle(b.title || ''), 'vi');
+
     if (sortBy === 'RATING_DESC') {
-      copy.sort((a, b) => (Number(b.average_rating) || 0) - (Number(a.average_rating) || 0));
+      copy.sort((a, b) =>
+        getEffectiveRating(b) - getEffectiveRating(a) ||
+        Number(b.total_reviews || 0) - Number(a.total_reviews || 0) ||
+        getStudentCount(b) - getStudentCount(a) ||
+        byTitle(a, b)
+      );
+    } else if (sortBy === 'RATING_ASC') {
+      copy.sort((a, b) =>
+        getEffectiveRating(a) - getEffectiveRating(b) ||
+        Number(a.total_reviews || 0) - Number(b.total_reviews || 0) ||
+        getStudentCount(a) - getStudentCount(b) ||
+        byTitle(a, b)
+      );
     } else if (sortBy === 'STUDENTS_DESC') {
-      copy.sort((a, b) => (Number(b.total_students) || 0) - (Number(a.total_students) || 0));
+      copy.sort((a, b) =>
+        getStudentCount(b) - getStudentCount(a) ||
+        getEffectiveRating(b) - getEffectiveRating(a) ||
+        byTitle(a, b)
+      );
+    } else if (sortBy === 'STUDENTS_ASC') {
+      copy.sort((a, b) =>
+        getStudentCount(a) - getStudentCount(b) ||
+        getEffectiveRating(a) - getEffectiveRating(b) ||
+        byTitle(a, b)
+      );
     } else if (sortBy === 'PRICE_ASC') {
-      copy.sort((a, b) => Number(a.price || 0) - Number(b.price || 0));
+      copy.sort((a, b) =>
+        getEffectivePrice(a) - getEffectivePrice(b) ||
+        getStudentCount(b) - getStudentCount(a) ||
+        byTitle(a, b)
+      );
     } else if (sortBy === 'PRICE_DESC') {
-      copy.sort((a, b) => Number(b.price || 0) - Number(a.price || 0));
+      copy.sort((a, b) =>
+        getEffectivePrice(b) - getEffectivePrice(a) ||
+        getStudentCount(b) - getStudentCount(a) ||
+        byTitle(a, b)
+      );
+    } else if (sortBy === 'PROGRESS_DESC') {
+      copy.sort((a, b) =>
+        Number(b.progress_percent || 0) - Number(a.progress_percent || 0) ||
+        byTitle(a, b)
+      );
+    } else if (sortBy === 'PROGRESS_ASC') {
+      copy.sort((a, b) =>
+        Number(a.progress_percent || 0) - Number(b.progress_percent || 0) ||
+        byTitle(a, b)
+      );
+    } else if (sortBy === 'NEWEST') {
+      copy.sort((a, b) =>
+        (new Date(b.created_at || 0).getTime() || 0) - (new Date(a.created_at || 0).getTime() || 0) ||
+        byTitle(a, b)
+      );
     }
     return copy;
   };
@@ -250,33 +346,109 @@ export default function CourseCatalogView({
     return sortCourses(registeredCourses.filter(matchesFilters));
   }, [registeredCourses, selectedLevel, selectedTeacher, selectedCategory, selectedPriceFilter, sortBy, searchQuery]);
 
-  // Đếm số khóa học theo từng bậc CEFR dựa theo giảng viên + danh mục + học phí đang chọn
-  const levelCountsForCurrentScope = useMemo(() => {
-    const scopeList =
-      activeCatalogTab === 'REGISTERED'
-        ? registeredCourses
-        : activeCatalogTab === 'UNREGISTERED'
-        ? unregisteredCourses
-        : allUniqueCourses;
+  // Tập khóa học cuối cùng sau tất cả bộ lọc trước đó (dùng để tính tùy chọn Sắp xếp hợp lệ)
+  const coursesForSortOptions = useMemo(() => {
+    if (activeCatalogTab === 'REGISTERED') return filteredRegistered;
+    if (activeCatalogTab === 'UNREGISTERED') return filteredUnregistered;
+    return [...filteredRegistered, ...filteredUnregistered];
+  }, [activeCatalogTab, filteredRegistered, filteredUnregistered]);
 
+  // Bước 4: Tùy chọn Sắp xếp động tương ứng với các bộ lọc trước đó
+  const sortOptions = useMemo(() => {
+    const opts = [{ value: 'DEFAULT', label: 'Mặc định hệ thống' }];
+    if (coursesForSortOptions.length <= 1) {
+      return opts;
+    }
+
+    const distinctRatings = new Set(coursesForSortOptions.map((c) => getEffectiveRating(c)));
+    const distinctStudents = new Set(coursesForSortOptions.map((c) => getStudentCount(c)));
+    const distinctPrices = new Set(coursesForSortOptions.map((c) => getEffectivePrice(c)));
+    const distinctProgress = new Set(coursesForSortOptions.map((c) => Math.round(Number(c.progress_percent || 0))));
+
+    // Luôn ưu tiên hiển thị Đánh giá & Học viên khi có nhiều hơn 1 khóa học (đánh dấu rõ nếu bằng nhau)
+    opts.push({
+      value: 'STUDENTS_DESC',
+      label: 'Nhiều học viên nhất',
+      disabled: distinctStudents.size <= 1,
+    });
+    opts.push({
+      value: 'STUDENTS_ASC',
+      label: 'Ít học viên nhất',
+      disabled: distinctStudents.size <= 1,
+    });
+    opts.push({
+      value: 'RATING_DESC',
+      label: 'Đánh giá sao cao nhất',
+      disabled: distinctRatings.size <= 1,
+    });
+    opts.push({
+      value: 'RATING_ASC',
+      label: 'Đánh giá sao thấp nhất',
+      disabled: distinctRatings.size <= 1,
+    });
+
+    // Chỉ hiện sắp xếp Học phí khi bộ lọc trước đó không phải "Chỉ Miễn phí" và có giá khác nhau
+    if (selectedPriceFilter !== 'FREE' && distinctPrices.size > 1) {
+      opts.push({ value: 'PRICE_ASC', label: 'Học phí thấp → cao' });
+      opts.push({ value: 'PRICE_DESC', label: 'Học phí cao → thấp' });
+    }
+
+    // Tiến độ học tập chỉ áp dụng trên tab Khóa học đã đăng ký
+    if (activeCatalogTab === 'REGISTERED' && distinctProgress.size > 1) {
+      opts.push({ value: 'PROGRESS_DESC', label: 'Tiến độ cao nhất' });
+      opts.push({ value: 'PROGRESS_ASC', label: 'Tiến độ thấp nhất' });
+    }
+
+    opts.push({ value: 'NEWEST', label: 'Mới nhất' });
+    return opts;
+  }, [coursesForSortOptions, selectedPriceFilter, activeCatalogTab]);
+
+  // Đếm số khóa học theo từng bậc CEFR dựa theo Tab -> Giảng viên -> Danh mục -> Học phí đang chọn
+  const levelCountsForCurrentScope = useMemo(() => {
     const counts = { ALL: 0, A1: 0, A2: 0, B1: 0, B2: 0, C1: 0, C2: 0 };
-    scopeList.forEach((c) => {
-      const courseTeachers = getCourseTeachers(c);
-      const matchTeacher = selectedTeacher === 'ALL' || courseTeachers.some((t) => t.key === selectedTeacher);
-      const matchCategory = selectedCategory === 'ALL' || (c.category?.name || '').trim() === selectedCategory;
-      const isFree = Boolean(c.is_free) || Number(c.price || 0) === 0;
-      const matchPrice =
-        selectedPriceFilter === 'ALL' ||
-        (selectedPriceFilter === 'FREE' && isFree) ||
-        (selectedPriceFilter === 'PAID' && !isFree);
-      if (matchTeacher && matchCategory && matchPrice) {
-        counts.ALL += 1;
-        const lvl = (c.level || '').toUpperCase();
-        if (counts[lvl] !== undefined) counts[lvl] += 1;
-      }
+    coursesAfterPrice.forEach((c) => {
+      counts.ALL += 1;
+      const lvl = (c.level || '').toUpperCase();
+      if (counts[lvl] !== undefined) counts[lvl] += 1;
     });
     return counts;
-  }, [activeCatalogTab, registeredCourses, unregisteredCourses, allUniqueCourses, selectedTeacher, selectedCategory, selectedPriceFilter]);
+  }, [coursesAfterPrice]);
+
+  // Tự động đặt lại bộ lọc con nếu giá trị đang chọn không còn hợp lệ sau khi đổi bộ lọc cha
+  useEffect(() => {
+    if (selectedTeacher !== 'ALL' && !teacherOptions.some((t) => t.key === selectedTeacher)) {
+      setSelectedTeacher('ALL');
+    }
+  }, [selectedTeacher, teacherOptions]);
+
+  useEffect(() => {
+    if (selectedCategory !== 'ALL' && !categoryOptions.some((cat) => cat.name === selectedCategory)) {
+      setSelectedCategory('ALL');
+    }
+  }, [selectedCategory, categoryOptions]);
+
+  useEffect(() => {
+    if (selectedPriceFilter === 'FREE' && priceCounts.free === 0) {
+      setSelectedPriceFilter('ALL');
+    } else if (selectedPriceFilter === 'PAID' && priceCounts.paid === 0) {
+      setSelectedPriceFilter('ALL');
+    }
+  }, [selectedPriceFilter, priceCounts]);
+
+  useEffect(() => {
+    if (selectedLevel !== 'ALL' && (levelCountsForCurrentScope[selectedLevel] ?? 0) === 0) {
+      setSelectedLevel('ALL');
+    }
+  }, [selectedLevel, levelCountsForCurrentScope]);
+
+  useEffect(() => {
+    if (sortBy !== 'DEFAULT') {
+      const matchedOpt = sortOptions.find((opt) => opt.value === sortBy);
+      if (!matchedOpt || matchedOpt.disabled) {
+        setSortBy('DEFAULT');
+      }
+    }
+  }, [sortBy, sortOptions]);
 
   // Hàm render 1 card khóa học chuẩn E-Learning
   const renderCourseCard = (course, isEnrolled) => {
@@ -444,27 +616,36 @@ export default function CourseCatalogView({
               </button>
             </div>
 
-            {/* Đánh giá sao thực tế của học viên */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '6px' }}>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', color: '#f59e0b', fontSize: '0.76rem' }}>
-                {[1, 2, 3, 4, 5].map((star) => (
-                  <i
-                    key={star}
-                    className={
-                      (course.average_rating || 5.0) >= star
-                        ? 'fa-solid fa-star'
-                        : (course.average_rating || 5.0) >= star - 0.5
-                        ? 'fa-solid fa-star-half-stroke'
-                        : 'fa-regular fa-star'
-                    }
-                  ></i>
-                ))}
+            {/* Đánh giá sao & số học viên thực tế */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '6px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <div style={{ display: 'inline-flex', alignItems: 'center', gap: '2px', color: '#f59e0b', fontSize: '0.76rem' }}>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <i
+                      key={star}
+                      className={
+                        (course.average_rating || 5.0) >= star
+                          ? 'fa-solid fa-star'
+                          : (course.average_rating || 5.0) >= star - 0.5
+                          ? 'fa-solid fa-star-half-stroke'
+                          : 'fa-regular fa-star'
+                      }
+                    ></i>
+                  ))}
+                </div>
+                <span style={{ fontWeight: '800', fontSize: '0.8rem', color: 'var(--text-main)' }}>
+                  {(Number(course.average_rating) || 5.0).toFixed(1)}
+                </span>
+                <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                  ({course.total_reviews != null ? course.total_reviews : 0})
+                </span>
               </div>
-              <span style={{ fontWeight: '800', fontSize: '0.8rem', color: 'var(--text-main)' }}>
-                {(Number(course.average_rating) || 5.0).toFixed(1)}
-              </span>
-              <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
-                ({course.total_reviews != null ? course.total_reviews : 0})
+              <span
+                style={{ fontSize: '0.72rem', color: '#64748b', display: 'inline-flex', alignItems: 'center', gap: '4px', fontWeight: '600' }}
+                title="Tổng số học viên đã ghi danh"
+              >
+                <i className="fa-solid fa-users" style={{ fontSize: '0.68rem', color: '#0284c7' }}></i>
+                <span>{getStudentCount(course)} học viên</span>
               </span>
             </div>
 
@@ -1009,7 +1190,10 @@ export default function CourseCatalogView({
                 value={selectedTeacher}
                 onChange={(e) => {
                   setSelectedTeacher(e.target.value);
+                  setSelectedCategory('ALL');
+                  setSelectedPriceFilter('ALL');
                   setSelectedLevel('ALL');
+                  setSortBy('DEFAULT');
                 }}
               >
                 <option value="ALL">Tất cả giảng viên ({teacherOptions.length})</option>
@@ -1021,7 +1205,7 @@ export default function CourseCatalogView({
               </select>
             </div>
 
-            {/* 2. Lọc theo Danh mục */}
+            {/* 2. Lọc theo Danh mục (số lượng tính theo Tab -> Giảng viên) */}
             <div className="course-filter-field">
               <label htmlFor="filter-category-select">
                 <i className="fa-solid fa-folder-open" style={{ color: '#7c3aed' }}></i>
@@ -1030,18 +1214,26 @@ export default function CourseCatalogView({
               <select
                 id="filter-category-select"
                 value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
+                onChange={(e) => {
+                  setSelectedCategory(e.target.value);
+                  setSelectedPriceFilter('ALL');
+                  setSelectedLevel('ALL');
+                  setSortBy('DEFAULT');
+                }}
+                disabled={categoryOptions.length === 0}
               >
-                <option value="ALL">Tất cả danh mục</option>
+                <option value="ALL">
+                  Tất cả danh mục ({categoryOptions.length})
+                </option>
                 {categoryOptions.map((cat) => (
                   <option key={cat.name} value={cat.name}>
-                    {cat.name} ({cat.count})
+                    {cat.name} ({cat.count} khóa học)
                   </option>
                 ))}
               </select>
             </div>
 
-            {/* 3. Lọc theo Học phí */}
+            {/* 3. Lọc theo Học phí (số lượng tính theo Tab -> Giảng viên -> Danh mục) */}
             <div className="course-filter-field">
               <label htmlFor="filter-price-select">
                 <i className="fa-solid fa-tag" style={{ color: '#059669' }}></i>
@@ -1050,15 +1242,26 @@ export default function CourseCatalogView({
               <select
                 id="filter-price-select"
                 value={selectedPriceFilter}
-                onChange={(e) => setSelectedPriceFilter(e.target.value)}
+                onChange={(e) => {
+                  setSelectedPriceFilter(e.target.value);
+                  setSelectedLevel('ALL');
+                  if (e.target.value === 'FREE' && (sortBy === 'PRICE_ASC' || sortBy === 'PRICE_DESC')) {
+                    setSortBy('DEFAULT');
+                  }
+                }}
+                disabled={priceCounts.all === 0}
               >
-                <option value="ALL">Tất cả (Miễn phí & Trả phí)</option>
-                <option value="FREE">Chỉ khóa Miễn phí</option>
-                <option value="PAID">Chỉ khóa Trả phí</option>
+                <option value="ALL">Tất cả ({priceCounts.all} khóa học)</option>
+                <option value="FREE" disabled={priceCounts.free === 0 && selectedPriceFilter !== 'FREE'}>
+                  Chỉ khóa Miễn phí ({priceCounts.free})
+                </option>
+                <option value="PAID" disabled={priceCounts.paid === 0 && selectedPriceFilter !== 'PAID'}>
+                  Chỉ khóa Trả phí ({priceCounts.paid})
+                </option>
               </select>
             </div>
 
-            {/* 4. Sắp xếp */}
+            {/* 4. Sắp xếp (tùy chọn tự động tương ứng với các bộ lọc trước đó) */}
             <div className="course-filter-field">
               <label htmlFor="filter-sort-select">
                 <i className="fa-solid fa-arrow-down-wide-short" style={{ color: '#d97706' }}></i>
@@ -1068,12 +1271,19 @@ export default function CourseCatalogView({
                 id="filter-sort-select"
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
+                disabled={coursesForSortOptions.length <= 1}
               >
-                <option value="DEFAULT">Mặc định hệ thống</option>
-                <option value="RATING_DESC">Đánh giá sao cao nhất</option>
-                <option value="STUDENTS_DESC">Nhiều học viên nhất</option>
-                <option value="PRICE_ASC">Học phí thấp → cao</option>
-                <option value="PRICE_DESC">Học phí cao → thấp</option>
+                {coursesForSortOptions.length <= 1 ? (
+                  <option value="DEFAULT">
+                    {coursesForSortOptions.length === 0 ? 'Không có khóa học để sắp xếp' : 'Chỉ có 1 khóa học'}
+                  </option>
+                ) : (
+                  sortOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value} disabled={Boolean(opt.disabled)}>
+                      {opt.label}{opt.disabled ? ' (bằng nhau)' : ''}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
           </div>
